@@ -233,6 +233,9 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .gbox .pick,.gbox .linkbtn{width:100%;justify-content:center}
 .gbox .pick{min-height:54px;border-radius:16px;font-size:17px;display:inline-flex;align-items:center;gap:10px}
 .gmsg{font-size:14px}
+.gbox input{width:100%}
+.gbox .lwarn{background:var(--soft);border-radius:12px;padding:10px 12px;color:var(--ink);font-size:14px;text-align:left}
+.gbox .ghost{width:100%}
 .gmsg:empty{display:none}
 .acctb{font-weight:700;font-size:15px;overflow:hidden}
 .acctb img{width:100%;height:100%;object-fit:cover;border-radius:50%}
@@ -343,6 +346,20 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
     <button class="linkbtn" id="gLocal">Continua senza account (dati solo su questo dispositivo)</button>
     <p class="gmsg" id="gMsg" aria-live="polite"></p>
   </div>
+</div>
+
+<div class="gate" id="lock" hidden>
+  <form class="gbox" id="lockForm" autocomplete="off">
+    <img src="icon-192.png" alt="">
+    <h2 id="lockTitle">I tuoi dati sono cifrati</h2>
+    <p id="lockText"></p>
+    <input type="password" id="lockPass" autocomplete="current-password" placeholder="Frase segreta" aria-label="Frase segreta">
+    <input type="password" id="lockPass2" autocomplete="new-password" placeholder="Ripeti la frase segreta" aria-label="Ripeti la frase segreta" hidden>
+    <p class="lwarn" id="lockWarn" hidden>Importante: la frase segreta non la conosce nessuno oltre a te, nemmeno Google o chi ha scritto l'app. Se la dimentichi, i dati salvati nel tuo account non si possono più recuperare. Scrivila in un posto sicuro e tieni una copia dei dati.</p>
+    <button class="pick" type="submit" id="lockGo">Sblocca</button>
+    <button class="ghost" type="button" id="lockExport" hidden>Scarica prima una copia dei dati</button>
+    <p class="gmsg" id="lockMsg" aria-live="polite"></p>
+  </form>
 </div>
 
 <div class="scrim" id="acctScrim" hidden></div>
@@ -1044,7 +1061,7 @@ function subMonth(){
   const m=monthOf(day);
   unsubMonth=col.doc('month-'+m).onSnapshot(s=>{
     if(writers['month-'+m]&&writers['month-'+m].busy)return;
-    if(s.exists){if(dirty['month-'+m]){months[m]=unionById(s.data().items,months[m]);persist('month-'+m,{items:months[m]})}else months[m]=clone(s.data().items||[])}
+    if(s.exists){if(dirty['month-'+m]||s.plain){months[m]=unionById(s.data().items,months[m]);persist('month-'+m,{items:months[m]})}else months[m]=clone(s.data().items||[])}
     else if(!s.metadata.fromCache&&months[m]&&months[m].length)persist('month-'+m,{items:months[m]});
     lsSave();softRender();
   },()=>{});
@@ -1052,7 +1069,7 @@ function subMonth(){
 async function migrate(){
   const b=await col.doc('board').get(),bd=b.exists?b.data():null;
   if(!b.metadata.fromCache&&window.onServerOk)onServerOk();
-  if(bd){const sv=bd.v===2?clone(bd):fromV1(bd);board=dirty.board?mergeBoard(sv):sv}
+  if(bd){const sv=bd.v===2?clone(bd):fromV1(bd);board=(dirty.board||b.plain)?mergeBoard(sv):sv}
   if(!board.migratedDays){
     const all=await col.get(),touched=new Set();
     for(const s of all.docs)if(s.id.startsWith('day-'))touched.add(addDayItems(s.id.slice(4),s.data().items));
@@ -1063,7 +1080,7 @@ async function migrate(){
     }
     board.migratedDays=true;
   }
-  if(!bd||bd.v!==2||!bd.migratedDays||dirty.board)saveBoard();
+  if(!bd||bd.v!==2||!bd.migratedDays||dirty.board||b.plain)saveBoard();
   // mesi modificati senza riuscire a salvarli: unisci con la copia del server e risalva
   for(const name of Object.keys(dirty))if(name.startsWith('month-')){
     const m=name.slice(6);try{const ex=await col.doc(name).get();if(ex.exists)months[m]=unionById(ex.data().items,months[m]);persist(name,{items:months[m]||[]})}catch(e){}
@@ -1092,6 +1109,118 @@ function webDictation(){
 setupDictation(webDictation());
 
 /* account Google e sincronizzazione con Firebase */
+/* cifratura end-to-end: i dati vanno nel tuo account già cifrati con una chiave
+   ricavata dalla tua frase segreta, che non lascia mai questo dispositivo */
+const CRY={key:null};
+const te=new TextEncoder(),td=new TextDecoder();
+const b64=u=>{u=new Uint8Array(u);let r='';for(let i=0;i<u.length;i+=0x8000)r+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(r)};
+const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const KDF_ITER=600000;
+async function deriveKey(pass,salt,iter){
+  const base=await crypto.subtle.importKey('raw',te.encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encWith(key,obj,aad){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(aad)},key,te.encode(JSON.stringify(obj)));
+  return {enc:1,iv:b64(iv),ct:b64(ct)};
+}
+async function decWith(key,d,aad){
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv),additionalData:te.encode(aad)},key,unb64(d.ct));
+  return JSON.parse(td.decode(pt));
+}
+const enc=(name,obj)=>encWith(CRY.key,obj,name);
+async function dec(name,d){
+  if(!d||!d.enc)return d; // dati vecchi non ancora cifrati
+  if(!CRY.key)throw Object.assign(new Error('chiave mancante'),{code:'locked'});
+  return decWith(CRY.key,d,name);
+}
+/* la chiave resta su questo dispositivo, non esportabile, in IndexedDB */
+const idb=()=>new Promise((ok,ko)=>{const r=indexedDB.open('mybrain-chiavi',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+async function keyStore(mode,uid,val){
+  try{const db=await idb();return await new Promise((ok,ko)=>{const tx=db.transaction('k',mode==='get'?'readonly':'readwrite'),st=tx.objectStore('k');
+    const r=mode==='get'?st.get(uid):mode==='put'?st.put(val,uid):mode==='clear'?st.clear():st.delete(uid);r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
+  catch(e){logErr('chiave locale',e);return null}
+}
+/* raccolta "data" dell'account vista attraverso la cifratura: stessa forma delle API di Firestore */
+function secureCol(raw){
+  const wrap=async(name,s)=>{const raw0=s.exists?s.data():null,v=raw0?await dec(name,raw0):null;return {id:s.id,exists:s.exists,plain:!!(raw0&&!raw0.enc),metadata:s.metadata,data:()=>v}};
+  return {raw,
+    get:async o=>{const q=await raw.get(o),docs=[];for(const s of q.docs){if(s.id==='crypto')continue;try{docs.push(await wrap(s.id,s))}catch(e){logErr('decifra '+s.id,e)}}return {docs}},
+    doc:name=>{const r=raw.doc(name);return {
+      get:async o=>wrap(name,await r.get(o)),
+      set:async d=>r.set(await enc(name,d)),
+      onSnapshot:(...a)=>{const opts=typeof a[0]==='function'?{}:a.shift();const [ok,ko]=a;let chain=Promise.resolve();
+        return r.onSnapshot(opts,s=>{chain=chain.then(()=>wrap(name,s)).then(ok,e=>{logErr('decifra '+name,e);if(ko)ko(e)})},e=>{if(ko)ko(e)})}
+    }}};
+}
+/* schermata frase segreta */
+function askPass(mode,check){
+  return new Promise(done=>{
+    const setup=mode==='setup';
+    $('lockTitle').textContent=setup?'Proteggi i tuoi dati':'I tuoi dati sono cifrati';
+    $('lockText').textContent=setup?'Scegli una frase segreta: da ora i dati vengono cifrati su questo dispositivo prima di arrivare nel tuo account, e nessun altro può leggerli. Te la chiedo una volta sola per dispositivo.':'Scrivi la tua frase segreta per aprirli su questo dispositivo. Te la chiedo solo questa volta.';
+    $('lockPass2').hidden=!setup;$('lockWarn').hidden=!setup;$('lockExport').hidden=!setup;
+    $('lockPass').autocomplete=setup?'new-password':'current-password';
+    $('lockGo').textContent=setup?'Cifra i miei dati':'Sblocca';
+    $('lockPass').value=$('lockPass2').value='';$('lockMsg').textContent='';
+    $('lock').hidden=false;setTimeout(()=>$('lockPass').focus(),50);
+    $('lockForm').onsubmit=async e=>{
+      e.preventDefault();const p=$('lockPass').value;
+      if(setup){
+        if(p.length<8){$('lockMsg').textContent='Usa almeno 8 caratteri: meglio tre o quattro parole.';return}
+        if(p!==$('lockPass2').value){$('lockMsg').textContent='Le due frasi non coincidono.';return}
+      }else if(!p)return;
+      $('lockGo').disabled=true;$('lockMsg').textContent=setup?'Preparo la chiave…':'Controllo…';
+      const r=await check(p).catch(err=>{logErr('frase segreta',err);return 'Qualcosa è andato storto, controlla la connessione e riprova.'});
+      $('lockGo').disabled=false;
+      if(r===true){$('lock').hidden=true;$('lockPass').value=$('lockPass2').value='';$('lockForm').onsubmit=null;done(true)}
+      else if(r==='switch'){$('lockForm').onsubmit=null;done(false)}
+      else $('lockMsg').textContent=r;
+    };
+  });
+}
+async function unlock(uid,raw){
+  const cached=await keyStore('get',uid);
+  if(cached&&cached.key){CRY.key=cached.key;return true}
+  let meta=null;
+  for(;;){try{const s=await raw.doc('crypto').get();if(!s.metadata.fromCache&&window.onServerOk)onServerOk();meta=s.exists?s.data():null;break}
+    catch(e){logErr('lettura cifratura',e);if(e&&e.code==='permission-denied')return false;await new Promise(r=>setTimeout(r,5000))}}
+  for(;;){
+    const mode=meta?'unlock':'setup';
+    const ok=await askPass(mode,async pass=>{
+      if(mode==='unlock'){
+        const key=await deriveKey(pass,unb64(meta.salt),meta.iter);
+        try{await decWith(key,meta.check,'crypto-check')}catch(e){return 'Frase segreta non corretta.'}
+        CRY.key=key;
+      }else{
+        const salt=crypto.getRandomValues(new Uint8Array(16)),key=await deriveKey(pass,salt,KDF_ITER);
+        const m={v:1,alg:'AES-GCM-256/PBKDF2-SHA256',salt:b64(salt),iter:KDF_ITER,check:await encWith(key,{ok:'mybrain'},'crypto-check'),creato:new Date().toISOString()};
+        // se intanto un altro dispositivo ha già scelto la frase, non la sovrascrivo
+        const ref=raw.doc('crypto');
+        const made=await fdb.runTransaction(async tx=>{const cur=await tx.get(ref);if(cur.exists){meta=cur.data();return false}tx.set(ref,m);return true});
+        if(!made)return 'switch'
+        CRY.key=key;
+      }
+      await keyStore('put',uid,{key:CRY.key});
+      return true;
+    });
+    if(ok)return true;
+    // un altro dispositivo ha appena scelto la frase: chiedo quella
+  }
+}
+/* porta in forma cifrata i documenti salvati prima della cifratura */
+async function encryptLegacy(raw){
+  const q=await raw.get({source:'server'});
+  for(const s of q.docs){
+    if(s.id==='crypto'||s.id==='board'||(s.data()||{}).enc)continue;
+    const m=s.id.startsWith('month-')&&s.id.slice(6);
+    // mese già sul dispositivo: unisco e risalvo (cifrato) così non si perde nulla
+    if(m&&(m in months)){months[m]=unionById(s.data().items,months[m]);persist(s.id,{items:months[m]});continue}
+    try{await fdb.runTransaction(async tx=>{const ref=raw.doc(s.id),cur=await tx.get(ref);if(!cur.exists||cur.data().enc)return;tx.set(ref,await enc(s.id,cur.data()))})}
+    catch(e){logErr('cifratura '+s.id,e)}
+  }
+}
 const FBC=window.FIREBASE_CONFIG||{};
 const fbOk=!!(window.firebase&&FBC.apiKey&&!/INCOLLA/i.test(FBC.apiKey));
 const LOCALONLY='mybrain:solo-locale';
@@ -1149,6 +1278,7 @@ $('gLocal').addEventListener('click',()=>{try{localStorage.setItem(LOCALONLY,'1'
 $('acctOut').addEventListener('click',async()=>{
   acctNote('Esco…');
   try{await auth.signOut()}catch(e){}
+  await keyStore('clear');CRY.key=null;
   // su questo dispositivo non resta nulla: i dati sono al sicuro nel tuo account
   try{for(const k of [LS,'mybrain:v1',LOCALONLY])localStorage.removeItem(k)}catch(e){}
   try{await fdb.terminate();await fdb.clearPersistence()}catch(e){}
@@ -1170,10 +1300,14 @@ $('acctExport').addEventListener('click',async()=>{
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   acctNote('File scaricato. Tienilo come copia di sicurezza.');
 });
+$('lockExport').addEventListener('click',()=>$('acctExport').click());
 $('acctImport').addEventListener('click',()=>{$('importFile').value='';$('importFile').click()});
 $('importFile').addEventListener('change',async()=>{
   const f=$('importFile').files[0];if(!f)return;
   let o;try{o=JSON.parse(await f.text())}catch(e){acctNote('Questo file non sembra una copia di MyBrain.');return}
+  importData(o);
+});
+async function importData(o){
   if(!o||typeof o!=='object'||!o.board||typeof o.months!=='object'){acctNote('Questo file non sembra una copia di MyBrain.');return}
   const nb=o.board.v===2?o.board:fromV1(o.board);
   const ms={};for(const m in o.months)if(/^\d{4}-\d{2}$/.test(m)&&Array.isArray(o.months[m]))ms[m]=o.months[m].filter(i=>i&&i.id&&/^\d{4}-\d{2}-\d{2}$/.test(i.d||''));
@@ -1188,26 +1322,34 @@ $('importFile').addEventListener('change',async()=>{
   const added=allItems().length+board.acts.length+board.todos.length-before;
   render();
   acctNote(added>0?`Fatto: ${added} elementi aggiunti. Quelli che avevi già non sono stati toccati.`:'Nessun elemento nuovo: avevi già tutto.');
-});
+}
 
 /* installazione come app */
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;drawAcct()});
 $('acctInstall').addEventListener('click',async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;drawAcct()});
 addEventListener('appinstalled',()=>{installEvt=null;drawAcct();toast('MyBrain è installata')});
 
+let connecting=false;
 async function connect(u){
-  if(col)return;
+  if(col||connecting)return;connecting=true;
   window.onServerOk=()=>{clearTimeout(timer);warn('')};
   const timer=setTimeout(()=>{if(navigator.onLine){logErr('attesa','nessuna risposta dal server in 15 s');warn('Il tuo account non risponde: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')}},15000);
-  col=fdb.collection('users').doc(u.uid).collection('data');
+  const raw=fdb.collection('users').doc(u.uid).collection('data');
+  let unlocked=false;
+  try{unlocked=await unlock(u.uid,raw)}catch(e){logErr('sblocco',e)}
+  connecting=false;
+  if(!unlocked||!me||me.uid!==u.uid){clearTimeout(timer);warn('Non riesco ad aprire i dati cifrati: per ora salvo su questo dispositivo. Tocca qui per i dettagli.');drawAcct();return}
+  col=secureCol(raw);
   try{await migrate()}catch(e){logErr('primo collegamento',e)}
+  encryptLegacy(raw).catch(e=>logErr('cifratura',e));
   // includeMetadataChanges: senza, se il server conferma dati identici a quelli appena salvati
   // non arriva nessun evento "dal server" e l'avviso compariva anche con la sincronizzazione funzionante.
   col.doc('board').onSnapshot({includeMetadataChanges:true},s=>{
     if(s.metadata.fromCache)return;
     clearTimeout(timer);warn('');drawAcct();
     if(writers.board&&writers.board.busy)return;
-    if(s.exists&&s.data().v===2){if(dirty.board){board=mergeBoard(clone(s.data()));saveBoard()}else board=clone(s.data());lsSave();softRender()}
+    if(s.exists&&s.plain&&s.data().v!==2){board=mergeBoard(fromV1(s.data()));saveBoard();lsSave();softRender()}
+    else if(s.exists&&s.data().v===2){if(dirty.board||s.plain){board=mergeBoard(clone(s.data()));saveBoard()}else board=clone(s.data());lsSave();softRender()}
   },e=>{clearTimeout(timer);logErr('lettura account',e);warn(e&&e.code==='permission-denied'?'Il tuo account rifiuta l\'accesso ai dati: controlla le regole di Firestore. Tocca qui per i dettagli.':'Non riesco a leggere il tuo account: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')});
   subMonth();drawAcct();
 }
