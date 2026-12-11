@@ -248,6 +248,10 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .sync{margin:0 2px 14px;color:var(--mute);font-size:15px}
 .arow{display:grid;gap:8px}
 .arow button{min-height:48px;justify-content:center;display:inline-flex;align-items:center;gap:8px}
+.diag{margin-top:14px;font-size:14px;color:var(--mute)}
+.diag summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
+.diag pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--soft);border-radius:10px;padding:10px;margin:6px 0 8px;color:var(--ink)}
+#warn{cursor:pointer}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -355,6 +359,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
   </div>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <p class="note" id="acctNote" aria-live="polite"></p>
+  <details class="diag"><summary>Dettagli per l'assistenza</summary><pre id="diagTxt"></pre><button class="ghost" type="button" id="diagCopy">Copia i dettagli</button></details>
 </section>
 
 <script src="firebase-config.js"></script>
@@ -407,6 +412,10 @@ try{
   else{const o=JSON.parse(localStorage.getItem('mybrain:v1')||'null');if(o){board=fromV1(o.board);for(const k in o.logs||{})addDayItems(k,o.logs[k])}}
 }catch(e){}
 const warn=t=>{$('warn').textContent=t||'';$('warn').hidden=!t};
+/* diagnostica: ultimi errori di sincronizzazione, visibili in Account e dati */
+const diag=[];const diagT0=Date.now();
+const logErr=(where,e)=>{const c=(e&&(e.code||e.name))||'errore',m=String((e&&e.message)||e||'').slice(0,160);diag.push(`${Math.round((Date.now()-diagT0)/1000)}s ${where}: ${c}${m?' – '+m:''}`);if(diag.length>12)diag.shift();if(window.drawDiag)drawDiag()};
+for(const k of ['error','warn']){const o=console[k].bind(console);console[k]=(...a)=>{try{const s=a.map(x=>typeof x==='string'?x:(x&&x.message)||'').join(' ');if(/firestore|firebase/i.test(s))logErr('firebase '+k,{message:s.replace(/\s+/g,' ')})}catch(e){}o(...a)}}
 const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify({board,months,dirty}))}catch(e){warn('La memoria di questo browser è piena: alcune modifiche potrebbero non essere salvate qui.')}};
 /* normalizzazione dei dati */
 board.acts=Array.isArray(board.acts)?board.acts:[];board.todos=Array.isArray(board.todos)?board.todos:[];
@@ -425,7 +434,7 @@ async function flush(name){
   while(w.next){
     const d=w.next;w.next=null;
     try{await col.doc(name).set(d);if(!w.next){delete dirty[name];lsSave()}}
-    catch(e){
+    catch(e){logErr('salvataggio '+name,e);
       if(e&&e.code==='unavailable'){await new Promise(r=>setTimeout(r,800+Math.random()*800));if(!w.next)w.next=d;continue}
       warn('Salvataggio nel tuo account non riuscito: per ora i dati restano solo su questo dispositivo.');
       if(e&&['invalid-argument','permission-denied','unauthenticated'].includes(e.code)){col=null;drawAcct()}
@@ -1187,15 +1196,15 @@ addEventListener('appinstalled',()=>{installEvt=null;drawAcct();toast('MyBrain �
 
 async function connect(u){
   if(col)return;
-  const timer=setTimeout(()=>{if(navigator.onLine)warn('Il tuo account non risponde: per ora salvo su questo dispositivo.')},10000);
+  const timer=setTimeout(()=>{if(navigator.onLine){logErr('attesa','nessuna risposta dal server in 15 s');warn('Il tuo account non risponde: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')}},15000);
   col=fdb.collection('users').doc(u.uid).collection('data');
-  try{await migrate()}catch(e){}
+  try{await migrate()}catch(e){logErr('primo collegamento',e)}
   col.doc('board').onSnapshot(s=>{
     if(s.metadata.fromCache)return;
     clearTimeout(timer);warn('');drawAcct();
     if(writers.board&&writers.board.busy)return;
     if(s.exists&&s.data().v===2){if(dirty.board){board=mergeBoard(clone(s.data()));saveBoard()}else board=clone(s.data());lsSave();softRender()}
-  },()=>{clearTimeout(timer);warn('Non riesco a leggere il tuo account: per ora salvo su questo dispositivo.')});
+  },e=>{clearTimeout(timer);logErr('lettura account',e);warn(e&&e.code==='permission-denied'?'Il tuo account rifiuta l\'accesso ai dati: controlla le regole di Firestore. Tocca qui per i dettagli.':'Non riesco a leggere il tuo account: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')});
   subMonth();drawAcct();
 }
 function startSync(){
@@ -1205,7 +1214,8 @@ function startSync(){
   }
   try{
     firebase.initializeApp(FBC);auth=firebase.auth();fdb=firebase.firestore();
-    fdb.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+    // nessuna cache IndexedDB di Firestore: su iPhone/Safari può bloccarsi in silenzio.
+    // La copia sul dispositivo la tiene già l'app (localStorage) e si riallinea al collegamento.
   }catch(e){warn('La sincronizzazione non si è avviata: i dati restano su questo dispositivo.');drawAcct();return}
   auth.getRedirectResult().catch(()=>{});
   auth.onAuthStateChanged(u=>{
@@ -1221,6 +1231,13 @@ function startSync(){
     drawAcct();
   });
 }
+window.drawDiag=()=>{
+  const fb=window.firebase&&firebase.SDK_VERSION;
+  $('diagTxt').textContent=[`MyBrain · Firebase ${fb||'non caricato'} · progetto ${FBC.projectId||'?'}`,`Accesso: ${me?'sì':'no'} · collegato: ${col?'sì':'no'} · online: ${navigator.onLine?'sì':'no'}`,`Da salvare: ${Object.keys(dirty).join(', ')||'niente'}`,navigator.userAgent,'',...(diag.length?diag:['Nessun errore registrato.'])].join('\n');
+};
+$('warn').addEventListener('click',openAcct);
+$('acct').querySelector('.diag').addEventListener('toggle',drawDiag);
+$('diagCopy').addEventListener('click',async()=>{drawDiag();try{await navigator.clipboard.writeText($('diagTxt').textContent);acctNote('Dettagli copiati: incollali nella chat.')}catch(e){acctNote('Copia non riuscita: fai uno screenshot.')}});
 route();
 startSync();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

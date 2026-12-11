@@ -1,6 +1,6 @@
 // MyBrain: funziona anche senza connessione.
 // Quando cambi i file dell'app, aumenta il numero qui sotto.
-const CACHE = 'mybrain-v3';
+const CACHE = 'mybrain-v4';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'firebase-config.js',
   'firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js',
