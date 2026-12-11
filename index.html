@@ -390,6 +390,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 <script src="firebase-app-compat.js"></script>
 <script src="firebase-auth-compat.js"></script>
 <script src="firebase-firestore-compat.js"></script>
+<script src="firebase-app-check-compat.js"></script>
 <script>
 {
 const $=s=>document.getElementById(s);
@@ -1377,7 +1378,10 @@ function startSync(){
     drawAcct();return;
   }
   try{
-    firebase.initializeApp(FBC);auth=firebase.auth();fdb=firebase.firestore();
+    firebase.initializeApp(FBC);
+    // App Check: fa accettare le richieste a Firestore/Auth solo dalla vera app (reCAPTCHA v3).
+    try{if(firebase.appCheck)firebase.appCheck().activate('6LfMZkUuAAAAAHFVOw-4fAJr0v5e_43lNDnuqzpb',true)}catch(e){logErr('app check',e)}
+    auth=firebase.auth();fdb=firebase.firestore();
     // nessuna cache IndexedDB di Firestore: su iPhone/Safari può bloccarsi in silenzio.
     // La copia sul dispositivo la tiene già l'app (localStorage) e si riallinea al collegamento.
   }catch(e){warn('La sincronizzazione non si è avviata: i dati restano su questo dispositivo.');drawAcct();return}
