@@ -1051,6 +1051,7 @@ function subMonth(){
 }
 async function migrate(){
   const b=await col.doc('board').get(),bd=b.exists?b.data():null;
+  if(!b.metadata.fromCache&&window.onServerOk)onServerOk();
   if(bd){const sv=bd.v===2?clone(bd):fromV1(bd);board=dirty.board?mergeBoard(sv):sv}
   if(!board.migratedDays){
     const all=await col.get(),touched=new Set();
@@ -1196,10 +1197,13 @@ addEventListener('appinstalled',()=>{installEvt=null;drawAcct();toast('MyBrain Ã
 
 async function connect(u){
   if(col)return;
+  window.onServerOk=()=>{clearTimeout(timer);warn('')};
   const timer=setTimeout(()=>{if(navigator.onLine){logErr('attesa','nessuna risposta dal server in 15 s');warn('Il tuo account non risponde: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')}},15000);
   col=fdb.collection('users').doc(u.uid).collection('data');
   try{await migrate()}catch(e){logErr('primo collegamento',e)}
-  col.doc('board').onSnapshot(s=>{
+  // includeMetadataChanges: senza, se il server conferma dati identici a quelli appena salvati
+  // non arriva nessun evento "dal server" e l'avviso compariva anche con la sincronizzazione funzionante.
+  col.doc('board').onSnapshot({includeMetadataChanges:true},s=>{
     if(s.metadata.fromCache)return;
     clearTimeout(timer);warn('');drawAcct();
     if(writers.board&&writers.board.busy)return;
