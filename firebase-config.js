@@ -9,3 +9,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "403104314727",
   appId: "1:403104314727:web:acb5c45cfa7a866481abc2"
 };
+
+// Chiave pubblica per le notifiche push (la parte privata è solo nei segreti di GitHub).
+window.VAPID_PUBLIC_KEY = "BMGmM7O0FR7VKpVSiufVS78sm2keFHTq9qdXnZ1NVQma30OfHj79lkvbUizjMQNkaiJlS8JgZOFaJwrwVpdxNgg";

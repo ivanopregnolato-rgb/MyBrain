@@ -1,6 +1,6 @@
 // MyBrain: funziona anche senza connessione.
 // Quando cambi i file dell'app, aumenta il numero qui sotto.
-const CACHE = 'mybrain-v8';
+const CACHE = 'mybrain-v9';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'firebase-config.js',
   'firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'firebase-app-check-compat.js',
@@ -42,5 +42,53 @@ self.addEventListener('fetch', e => {
   e.respondWith(fromCache(req).then(hit => {
     const net = fetch(req).then(r => keep(req, r)).catch(() => hit);
     return hit || net;
+  }));
+});
+
+// Notifiche push: dal server arrivano solo codice e orario del promemoria;
+// il testo lo prendo da quello che l'app ha salvato su questo dispositivo.
+const textsFor = keys => new Promise(ok => {
+  const out = {};
+  let r; try { r = indexedDB.open('mybrain-notifiche', 1); } catch (e) { ok(out); return; }
+  r.onupgradeneeded = () => r.result.createObjectStore('n');
+  r.onerror = () => ok(out);
+  r.onsuccess = () => {
+    const db = r.result;
+    try {
+      const st = db.transaction('n', 'readonly').objectStore('n');
+      let left = keys.length; if (!left) { db.close(); ok(out); return; }
+      for (const k of keys) {
+        const g = st.get(k);
+        g.onsuccess = () => { if (g.result) out[k] = g.result; if (!--left) { db.close(); ok(out); } };
+        g.onerror = () => { if (!--left) { db.close(); ok(out); } };
+      }
+    } catch (e) { db.close(); ok(out); }
+  };
+});
+const hm = at => new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_) {}
+  const items = (d.items || []).filter(i => i && typeof i.k === 'string');
+  e.waitUntil(textsFor(items.map(i => i.k)).then(tx => {
+    const opt = { icon: 'icon-192.png', badge: 'icon-192.png' };
+    if (!items.length) return self.registration.showNotification('MyBrain', { ...opt, body: 'Hai un promemoria.', data: { url: './' } });
+    return Promise.all(items.map(i => {
+      const t = tx[i.k], day = i.k.startsWith('g:');
+      return self.registration.showNotification(
+        t ? t.title : day ? 'Le cose da fare di oggi' : 'Promemoria di MyBrain',
+        { ...opt, tag: i.k,
+          body: t ? t.body : day ? 'Apri MyBrain per vederle.' : 'Hai una cosa da fare alle ' + hm(i.at) + '.',
+          data: { url: (t && t.url) || (day ? './#diario' : './#da-fare') } });
+    }));
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) return c.focus().then(w => (w || c).navigate ? (w || c).navigate(url).catch(() => w) : w);
+    return self.clients.openWindow(url);
   }));
 });

@@ -259,6 +259,12 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .sync{margin:0 2px 14px;color:var(--mute);font-size:15px}
 .arow{display:grid;gap:8px}
 .arow button{min-height:48px;justify-content:center;display:inline-flex;align-items:center;gap:8px}
+.notif{margin:18px 0 4px;padding:14px;border-radius:16px;background:var(--soft)}
+.notif h3{margin:0 0 4px;font-size:16px}
+.notif p{margin:0 0 10px;color:var(--mute);font-size:15px}
+.notif .arow button.ghost{background:var(--bg)}
+.notif label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:600;min-height:44px}
+.notif select{font:inherit;padding:6px 8px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--bg);color:var(--ink)}
 .diag{margin-top:14px;font-size:14px;color:var(--mute)}
 .diag summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .diag pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--soft);border-radius:10px;padding:10px;margin:6px 0 8px;color:var(--ink)}
@@ -380,6 +386,16 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
     <button class="ghost" type="button" id="acctExport">Scarica una copia dei dati</button>
     <button class="ghost" type="button" id="acctImport">Importa dati da un file</button>
     <button class="danger" type="button" id="acctOut">Esci da questo dispositivo</button>
+  </div>
+ <div class="notif" id="notif">
+    <h3>Notifiche</h3>
+    <p id="notifTxt"></p>
+    <div class="arow">
+      <button class="pick" type="button" id="notifOn" hidden>Attiva le notifiche su questo dispositivo</button>
+      <button class="ghost" type="button" id="notifTest" hidden>Manda una notifica di prova</button>
+      <button class="ghost" type="button" id="notifOff" hidden>Disattiva su questo dispositivo</button>
+    </div>
+    <label id="notifDigestL" hidden>Riepilogo del mattino<select id="notifDigest"><option value="">Nessuno</option><option>07:30</option><option>08:00</option><option>08:30</option><option>09:00</option><option>10:00</option></select></label>
   </div>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <p class="note" id="acctNote" aria-live="polite"></p>
@@ -708,6 +724,7 @@ function render(){
   if(a&&a!==document.body&&a.closest&&a.closest('main')&&a.dataset){const ds=Object.entries(a.dataset);if(ds.length)sel=a.tagName.toLowerCase()+ds.map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('')}
   try{draw()}catch(err){warn('Qualcosa non va nella visualizzazione: ricarica la pagina.');console.error(err)}
   if(sel){const el=document.querySelector(sel);if(el&&el!==document.activeElement)el.focus({preventScroll:true})}
+  if(window.notifSync)notifSync();
 }
 let swipedOnce=false;try{swipedOnce=!!localStorage.getItem('mybrain:swiped')}catch(e){}
 function draw(){
@@ -1265,7 +1282,7 @@ function drawAcct(){
   }
   $('acctLogin').hidden=!!me||!fbOk;$('acctOut').hidden=!me;$('acctInstall').hidden=!installEvt;
 }
-function openAcct(){acctNote('');drawAcct();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
+function openAcct(){acctNote('');drawAcct();drawNotif();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
 function closeAcct(){if($('acct').hidden)return;$('acct').hidden=true;$('acctScrim').hidden=true;$('acctBtn').focus({preventScroll:true})}
 $('acctBtn').addEventListener('click',openAcct);
 $('acctX').addEventListener('click',closeAcct);
@@ -1296,6 +1313,7 @@ $('acctLogin').addEventListener('click',login);
 
 $('acctOut').addEventListener('click',async()=>{
   acctNote('Esco…');
+  try{if(localStorage.getItem(NOTIFKEY))await notifDisable();indexedDB.deleteDatabase('mybrain-notifiche');localStorage.removeItem(NLAST)}catch(e){}
   try{await auth.signOut()}catch(e){}
   await keyStore('clear');CRY.key=null;
   // su questo dispositivo non resta nulla: i dati sono al sicuro nel tuo account
@@ -1370,7 +1388,113 @@ async function connect(u){
     if(s.exists&&s.plain&&s.data().v!==2){board=mergeBoard(fromV1(s.data()));saveBoard();lsSave();softRender()}
     else if(s.exists&&s.data().v===2){if(dirty.board||s.plain){board=mergeBoard(clone(s.data()));saveBoard()}else board=clone(s.data());lsSave();softRender()}
   },e=>{clearTimeout(timer);logErr('lettura account',e);warn(e&&e.code==='permission-denied'?'Il tuo account rifiuta l\'accesso ai dati: controlla le regole di Firestore. Tocca qui per i dettagli.':'Non riesco a leggere il tuo account: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')});
-  subMonth();drawAcct();
+  subMonth();drawAcct();notifConnect();
+}
+
+/* notifiche: promemoria all'ora delle cose da fare e riepilogo del mattino.
+   Al server (Firestore) va solo l'elenco { codice, orario }: i testi restano su questo
+   dispositivo (IndexedDB), da dove li legge sw.js quando arriva la notifica push. */
+const VAPID=window.VAPID_PUBLIC_KEY||'';
+const NOTIFKEY='mybrain:notifiche',NLAST='mybrain:notif-ultimo';
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&/^https:$|^http:$/.test(location.protocol);
+const notifOn=()=>{try{return localStorage.getItem(NOTIFKEY)==='1'&&Notification.permission==='granted'}catch(e){return false}};
+const devId=()=>{let d=null;try{d=localStorage.getItem('mybrain:dispositivo');if(!d){d=newId();localStorage.setItem('mybrain:dispositivo',d)}}catch(e){d=d||'x'}return d};
+const pushCol=()=>fdb&&me?fdb.collection('users').doc(me.uid).collection('push'):null;
+const digestAt=()=>board.prefs&&'digest' in board.prefs?board.prefs.digest:'09:00';
+let pushUsed=false;
+const nidb=()=>new Promise((ok,ko)=>{const r=indexedDB.open('mybrain-notifiche',1);r.onupgradeneeded=()=>r.result.createObjectStore('n');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+async function saveTexts(list){
+  try{const db=await nidb();await new Promise((ok,ko)=>{const tx=db.transaction('n','readwrite'),st=tx.objectStore('n');st.clear();for(const r of list)st.put({title:r.title,body:r.body,url:r.url},r.k);tx.oncomplete=ok;tx.onerror=()=>ko(tx.error)});db.close()}catch(e){logErr('notifiche locali',e)}
+}
+function reminders(){
+  const now=Date.now(),end=now+14*864e5,out=[],tk=todayKey();
+  const at=(k,hm)=>{const [y,m,d]=k.split('-').map(Number),[h,mi]=hm.split(':').map(Number);return new Date(y,m-1,d,h,mi).getTime()};
+  const open=board.todos.filter(t=>!t.done&&t.due).sort(todoSort);
+  for(const t of open){
+    if(!t.dueT)continue;const a=at(t.due,t.dueT);
+    if(a>now-60e3&&a<end)out.push({k:'t:'+t.id+':'+t.due+'T'+t.dueT,at:a,title:t.text,body:'Da fare alle '+t.dueT+(actName(t.actId)?' · '+actName(t.actId):''),url:'./#da-fare'});
+  }
+  const dg=digestAt();
+  if(dg){
+    for(let i=0;i<15;i++){
+      const k=addDays(tk,i),a=at(k,dg);if(a<now-60e3||a>=end)continue;
+      const list=open.filter(t=>t.due<=k);if(!list.length)continue;
+      const late=list.filter(t=>t.due<k).length;
+      const names=list.slice(0,4).map(t=>t.text+(t.dueT?' ('+t.dueT+')':'')).join(', ')+(list.length>4?'…':'');
+      out.push({k:'g:'+k+':'+dg,at:a,title:'Oggi in MyBrain',body:plural(list.length,'Una cosa da fare','# cose da fare')+(late?' ('+(late===list.length?'in ritardo':plural(late,'una in ritardo','# in ritardo'))+')':'')+': '+names,url:'./#diario'});
+    }
+  }
+  return out.sort((a,b)=>a.at-b.at).slice(0,150);
+}
+let nTimer=0,nLocal=[];
+window.notifSync=()=>{clearTimeout(nTimer);nTimer=setTimeout(doNotifSync,1500)};
+async function doNotifSync(){
+  if(!pushOk())return;
+  const list=reminders(),on=notifOn();
+  for(const t of nLocal)clearTimeout(t);nLocal=[];
+  if(on){
+    saveTexts(list);
+    // app aperta: avviso esatto all'ora giusta (stesso "tag" della push, così non si duplica)
+    for(const r of list){const d=r.at-Date.now();if(d>0&&d<864e5)nLocal.push(setTimeout(()=>showLocal(r),d))}
+  }
+  const ref=pushCol();if(!ref||!col||!(on||pushUsed))return;
+  const times=list.map(r=>({k:r.k,at:r.at})),js=JSON.stringify(times);
+  try{if(localStorage.getItem(NLAST)===me.uid+js)return}catch(e){}
+  try{await ref.doc('state').set({times,updated:Date.now()},{merge:true});try{localStorage.setItem(NLAST,me.uid+js)}catch(e){}}
+  catch(e){logErr('promemoria',e)}
+}
+async function showLocal(r){
+  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(r.title,{body:r.body,tag:r.k,icon:'icon-192.png',badge:'icon-192.png',data:{url:r.url}})}catch(e){logErr('notifica',e)}
+}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function notifEnable(){
+  acctNote('');
+  let p;try{p=await Notification.requestPermission()}catch(e){p='denied'}
+  if(p!=='granted'){drawNotif();return}
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    await pushCol().doc('sub-'+devId()).set({sub:JSON.parse(JSON.stringify(sub)),device:navigator.userAgent.slice(0,140),created:Date.now()});
+    localStorage.setItem(NOTIFKEY,'1');pushUsed=true;localStorage.removeItem(NLAST);
+    await doNotifSync();
+    acctNote('Notifiche attive su questo dispositivo.');
+  }catch(e){logErr('attivazione notifiche',e);acctNote('Non sono riuscito ad attivare le notifiche: riprova tra poco. Dettagli per l\'assistenza qui sotto.')}
+  drawNotif();
+}
+async function notifDisable(){
+  try{localStorage.removeItem(NOTIFKEY)}catch(e){}
+  for(const t of nLocal)clearTimeout(t);nLocal=[];
+  try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
+  try{const ref=pushCol();if(ref)await ref.doc('sub-'+devId()).delete()}catch(e){logErr('disattivazione notifiche',e)}
+  acctNote('Notifiche disattivate su questo dispositivo.');drawNotif();
+}
+window.drawNotif=()=>{
+  let t,can=false;
+  const perm='Notification' in window?Notification.permission:'default';
+  if(!pushOk())t=isIOS&&!standalone()?'Su iPhone e iPad le notifiche arrivano solo se MyBrain è sulla schermata Home: in Safari tocca Condividi, poi «Aggiungi alla schermata Home», e apri MyBrain da lì.':'Questo browser non supporta le notifiche.';
+  else if(!VAPID)t='Le notifiche non sono ancora configurate.';
+  else if(!me||!fdb)t='Accedi con Google per ricevere i promemoria.';
+  else if(perm==='denied')t='Hai bloccato le notifiche per MyBrain: riattivale nelle impostazioni del browser o del telefono, poi torna qui.';
+  else if(notifOn())t='Attive su questo dispositivo: ti avviso all\'ora delle cose da fare (anche ad app chiusa) e con un riepilogo al mattino.';
+  else{t='Ti avviso all\'ora delle cose da fare, anche quando l\'app è chiusa, e ogni mattina ti dico cosa c\'è in programma.';can=true}
+  $('notifTxt').textContent=t;
+  $('notifOn').hidden=!can;$('notifOff').hidden=$('notifTest').hidden=!notifOn();
+  $('notifDigestL').hidden=!notifOn();$('notifDigest').value=digestAt()||'';
+};
+$('notifOn').addEventListener('click',notifEnable);
+$('notifOff').addEventListener('click',notifDisable);
+$('notifTest').addEventListener('click',()=>{showLocal({k:'prova',title:'MyBrain',body:'Le notifiche funzionano. Ti avviso così all\'ora delle cose da fare.',url:'./'});acctNote('Notifica di prova inviata: se non la vedi, controlla le impostazioni delle notifiche del dispositivo.')});
+$('notifDigest').addEventListener('change',e=>{board.prefs={...(board.prefs||{}),digest:e.target.value};saveBoard();notifSync()});
+async function notifConnect(){
+  // promemoria già usati su qualche dispositivo? allora li tengo aggiornati anche da qui
+  try{const ref=pushCol();if(!ref)return;const s=await ref.doc('state').get();pushUsed=s.exists;
+    if(notifOn()){const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+      if(sub)await ref.doc('sub-'+devId()).set({sub:JSON.parse(JSON.stringify(sub)),device:navigator.userAgent.slice(0,140),created:Date.now()},{merge:true});
+      else localStorage.removeItem(NOTIFKEY)}
+    notifSync();drawNotif()}catch(e){logErr('promemoria',e)}
 }
 function startSync(){
   if(!fbOk){
