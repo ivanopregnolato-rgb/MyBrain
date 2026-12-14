@@ -1,0 +1,10 @@
+{
+  "name": "mybrain-promemoria",
+  "private": true,
+  "type": "module",
+  "description": "Invia i promemoria di MyBrain come notifiche push (eseguito da GitHub Actions ogni 5 minuti).",
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "web-push": "^3.6.7"
+  }
+}
