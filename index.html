@@ -276,7 +276,6 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .aibox .aitxt.wait{color:var(--mute)}
 .aibox .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .aibox .small{margin:10px 0 0;color:var(--mute);font-size:13px}
-.notif input.aikey{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ccc);background:var(--bg);color:var(--ink);margin-bottom:8px}
 .notif a{color:inherit}
 .aiok p{margin:0 0 10px;font-size:15px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -389,8 +388,8 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 <div class="scrim" id="aiScrim" hidden></div>
 <section class="sheet acct aiok" id="aiOk" hidden role="dialog" aria-modal="true" aria-labelledby="aiOkTitle">
   <div class="shead"><h2 class="stitle" id="aiOkTitle">Prima di usare il riassunto AI</h2></div>
-  <p>Per scrivere il riassunto, il testo delle voci di questa giornata (cose fatte, cose da fare di oggi e i nomi delle attività) viene <b>decifrato su questo dispositivo e inviato ad Anthropic</b>, l'azienda che fa Claude.</p>
-  <p>L'invio avviene solo quando tocchi “Riassunto AI”, mai da solo. Anthropic non usa questi dati per addestrare i suoi modelli. Il resto dei tuoi dati resta cifrato come sempre.</p>
+  <p>Per scrivere il riassunto, il testo delle voci di questa giornata (cose fatte, cose da fare di oggi e i nomi delle attività) viene <b>decifrato su questo dispositivo e inviato a Groq</b>, il servizio AI gratuito che scrive il riassunto, passando dal tuo ponte personale su Cloudflare.</p>
+  <p>L'invio avviene solo quando tocchi “Riassunto AI”, mai da solo. Né il ponte né Groq conservano il testo. Il resto dei tuoi dati resta cifrato come sempre.</p>
   <div class="arow"><button class="pick" type="button" id="aiOkYes">Ho capito, procedi</button><button class="ghost" type="button" id="aiOkNo">Annulla</button></div>
 </section>
 <div class="scrim" id="acctScrim" hidden></div>
@@ -418,11 +417,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
   <div class="notif" id="aiSet">
     <h3>Riassunto AI</h3>
     <p id="aiSetTxt"></p>
-    <input class="aikey" type="password" id="aiKey" placeholder="Incolla qui la chiave (inizia con sk-ant-)" aria-label="Chiave API di Anthropic" autocomplete="off" spellcheck="false" hidden>
-    <div class="arow">
-      <button class="pick" type="button" id="aiKeySave" hidden>Salva la chiave su questo dispositivo</button>
-      <button class="ghost" type="button" id="aiKeyDel" hidden>Togli la chiave da questo dispositivo</button>
-    </div>
+    <div class="arow"><button class="ghost" type="button" id="aiReset" hidden>Chiedimi di nuovo il consenso prima di inviare</button></div>
   </div>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <p class="note" id="acctNote" aria-live="polite"></p>
@@ -1345,7 +1340,7 @@ $('acctOut').addEventListener('click',async()=>{
   try{await auth.signOut()}catch(e){}
   await keyStore('clear');CRY.key=null;
   // su questo dispositivo non resta nulla: i dati sono al sicuro nel tuo account
-  try{for(const k of [LS,'mybrain:v1',LOCALONLY,AIKEY,AIOK])localStorage.removeItem(k)}catch(e){}
+  try{for(const k of [LS,'mybrain:v1',LOCALONLY,AIOK])localStorage.removeItem(k)}catch(e){}
   try{await fdb.terminate();await fdb.clearPersistence()}catch(e){}
   location.reload();
 });
@@ -1558,40 +1553,29 @@ window.drawDiag=()=>{
 $('warn').addEventListener('click',openAcct);
 $('acct').querySelector('.diag').addEventListener('toggle',drawDiag);
 $('diagCopy').addEventListener('click',async()=>{drawDiag();try{await navigator.clipboard.writeText($('diagTxt').textContent);acctNote('Dettagli copiati: incollali nella chat.')}catch(e){acctNote('Copia non riuscita: fai uno screenshot.')}});
-/* Riassunto AI della giornata.
-   La chiave di Anthropic la incolla la persona: resta solo in questo dispositivo (localStorage),
-   non è nel codice né nel tuo account. Il testo parte solo quando si tocca "Riassunto AI",
-   e la prima volta serve il consenso esplicito. */
-const AIKEY='mybrain:ai-key',AIOK='mybrain:ai-consenso',AIMODEL='claude-opus-5-5';
-const aiKey=()=>{try{return localStorage.getItem(AIKEY)||''}catch(e){return ''}};
+/* Riassunto AI della giornata (gratuito).
+   L'app manda le voci del giorno al "ponte" personale su Cloudflare (cartella ai-ponte/),
+   che controlla l'accesso Google e le passa a Groq. La chiave di Groq sta solo nel ponte.
+   Il testo parte solo quando si tocca "Riassunto AI", e la prima volta serve il consenso esplicito. */
+const AIOK='mybrain:ai-consenso';
+const aiUrl=()=>String(window.AI_URL||'').trim();
+const aiConsented=()=>{try{return !!localStorage.getItem(AIOK)}catch(e){return false}};
 function drawAi(){
-  const k=aiKey();
-  $('aiSetTxt').innerHTML=k?'Attivo su questo dispositivo. Nel Diario tocca “Riassunto AI” per avere un riassunto della giornata.'
-    :'Serve una chiave di Anthropic (l\'azienda che fa Claude). La crei su <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>: consiglio di impostare lì un limite di spesa mensile, per esempio 5 €. La chiave resta solo su questo dispositivo.';
-  $('aiKey').hidden=!!k;$('aiKeySave').hidden=!!k;$('aiKeyDel').hidden=!k;
+  $('aiSetTxt').textContent=!aiUrl()?'Non ancora attivo: manca il ponte AI gratuito (vedi le istruzioni nella cartella ai-ponte).'
+    :!me?'Accedi con Google per usarlo.'
+    :'Attivo. Nel Diario tocca “Riassunto AI” per avere un riassunto della giornata. Il testo parte solo quando lo tocchi.';
+  $('aiReset').hidden=!aiConsented();
 }
-$('aiKeySave').addEventListener('click',()=>{
-  const v=$('aiKey').value.trim();
-  if(!/^sk-ant-[\w-]{20,}$/.test(v)){acctNote('Questa non sembra una chiave di Anthropic: deve iniziare con sk-ant-.');return}
-  try{localStorage.setItem(AIKEY,v)}catch(e){acctNote('Non riesco a salvare la chiave su questo dispositivo.');return}
-  $('aiKey').value='';acctNote('Chiave salvata su questo dispositivo.');drawAi();
-});
-$('aiKeyDel').addEventListener('click',()=>{try{localStorage.removeItem(AIKEY);localStorage.removeItem(AIOK)}catch(e){}acctNote('Chiave tolta da questo dispositivo.');drawAi()});
+$('aiReset').addEventListener('click',()=>{try{localStorage.removeItem(AIOK)}catch(e){}acctNote('Fatto: la prossima volta ti chiedo di nuovo il consenso.');drawAi()});
 
 function aiConsent(){
-  try{if(localStorage.getItem(AIOK))return Promise.resolve(true)}catch(e){}
+  if(aiConsented())return Promise.resolve(true);
   return new Promise(ok=>{
     const done=v=>{$('aiOk').hidden=true;$('aiScrim').hidden=true;$('aiOkYes').onclick=$('aiOkNo').onclick=$('aiScrim').onclick=null;
       if(v){try{localStorage.setItem(AIOK,new Date().toISOString())}catch(e){}}ok(v)};
     $('aiOkYes').onclick=()=>done(true);$('aiOkNo').onclick=$('aiScrim').onclick=()=>done(false);
     $('aiOk').hidden=false;$('aiScrim').hidden=false;$('aiOkYes').focus();
   });
-}
-let sdkLoad=null;
-function loadSdk(){
-  if(window.Anthropic)return Promise.resolve(window.Anthropic);
-  return sdkLoad=sdkLoad||new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='anthropic-sdk.js';
-    sc.onload=()=>window.Anthropic?ok(window.Anthropic):ko(new Error('sdk'));sc.onerror=()=>{sdkLoad=null;ko(new Error('sdk'))};document.head.appendChild(sc)});
 }
 function aiDayData(k){
   const tk=todayKey(),lines=[];
@@ -1611,37 +1595,29 @@ function aiHide(){$('aiBox').hidden=true}
 function aiShow(txt,wait,mode){$('aiBox').hidden=false;$('aiTxt').textContent=txt;$('aiTxt').classList.toggle('wait',!!wait);$('aiRow').hidden=!mode;$('aiCopy').hidden=mode!=='ok'}
 $('aiDay').addEventListener('click',async()=>{
   if(aiBusy)return;
-  const key=aiKey();
-  if(!key){openAcct();acctNote('Per il riassunto AI aggiungi prima la tua chiave qui sotto.');$('aiSet').scrollIntoView({block:'center'});return}
+  if(!aiUrl()||!me){openAcct();acctNote(!me?'Per il riassunto AI accedi con Google.':'Il riassunto AI non è ancora attivo: manca il ponte gratuito.');$('aiSet').scrollIntoView({block:'center'});return}
   if(!navigator.onLine){toast('Sei offline: il riassunto AI ha bisogno della rete.');return}
   if(!await aiConsent())return;
   aiBusy=true;const k=day;
   aiShow('Sto scrivendo il riassunto…',true,false);$('aiBox').scrollIntoView({block:'nearest',behavior:reduceMotion()?'auto':'smooth'});
+  let msg='Il riassunto non è riuscito. Riprova tra poco.';
   try{
-    const Anthropic=await loadSdk();
-    const client=new Anthropic({apiKey:key,dangerouslyAllowBrowser:true});
-    const r=await client.beta.messages.create({
-      model:AIMODEL,max_tokens:16000,
-      betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
-      output_config:{effort:'low'},
-      system:'Sei l\'assistente di MyBrain, un diario di lavoro. Scrivi in italiano, in modo semplice e diretto, dando del tu. Usa solo testo semplice: niente markdown, niente asterischi o cancelletti.',
-      messages:[{role:'user',content:`Ecco le voci di una giornata di lavoro.\n\n${aiDayData(k)}\n\nScrivi un riassunto breve della giornata:\n- una frase iniziale che dica com'è andata;\n- da 2 a 5 punti (righe che iniziano con "• ") con le cose principali, raggruppate per attività quando ha senso;\n- se ci sono cose ancora da fare, una riga finale "Da non dimenticare:" con le più importanti.\nNon inventare nulla che non sia nelle voci.`}]
-    });
-    if(day!==k)return;
-    if(r.stop_reason==='refusal'){aiShow('Il riassunto non è disponibile per questa giornata.',false,'err');return}
-    const txt=r.content.filter(b=>b.type==='text').map(b=>b.text).join('').trim();
-    aiShow(txt||'Non è arrivato nessun testo. Riprova tra poco.',false,txt?'ok':'err');
-  }catch(e){
-    const A=window.Anthropic;let msg='Il riassunto non è riuscito. Riprova tra poco.';
-    if(A&&e instanceof A.AuthenticationError)msg='La chiave di Anthropic non è valida o è stata revocata. Controllala in Account e dati.';
-    else if(A&&e instanceof A.PermissionDeniedError)msg='La chiave non ha il permesso di usare questo modello. Controlla il tuo account Anthropic.';
-    else if(A&&e instanceof A.RateLimitError)msg='Troppe richieste in poco tempo, oppure hai raggiunto il limite di spesa. Riprova più tardi.';
-    else if(A&&e instanceof A.APIConnectionError)msg='Non riesco a raggiungere Anthropic. Controlla la connessione e riprova.';
-    else if(A&&e instanceof A.APIError&&e.status===402)msg='Il credito del tuo account Anthropic è finito: ricaricalo sulla console.';
-    else if(A&&e instanceof A.APIError)msg='Anthropic ha risposto con un errore ('+e.status+'). Riprova tra poco.';
-    else if(e&&e.message==='sdk')msg='Non riesco a caricare il modulo AI. Controlla la connessione e riprova.';
-    if(day===k)aiShow(msg,false,'err');
-  }finally{aiBusy=false}
+    const token=await me.getIdToken();
+    const r=await fetch(aiUrl(),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({
+        system:'Sei l\'assistente di MyBrain, un diario di lavoro. Scrivi in italiano, in modo semplice e diretto, dando del tu. Usa solo testo semplice: niente markdown, niente asterischi o cancelletti.',
+        prompt:`Ecco le voci di una giornata di lavoro.\n\n${aiDayData(k)}\n\nScrivi un riassunto breve della giornata:\n- una frase iniziale che dica com'è andata;\n- da 2 a 5 punti (righe che iniziano con "• ") con le cose principali, raggruppate per attività quando ha senso;\n- se ci sono cose ancora da fare, una riga finale "Da non dimenticare:" con le più importanti.\nNon inventare nulla che non sia nelle voci.`})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.text){if(day===k)aiShow(String(d.text).replace(/\*\*|^#+\s*/gm,''),false,'ok');return}
+    msg=r.status===429?'Hai usato tutti i riassunti gratuiti per ora. Riprova più tardi o domani.'
+      :r.status===401?'Il tuo accesso è scaduto: esci e rientra con Google, poi riprova.'
+      :r.status===403?'Questo account Google non è autorizzato a usare il riassunto AI.'
+      :d.error==='chiave_mancante'?'Nel ponte AI manca la chiave di Groq.'
+      :d.error==='email_mancanti'?'Nel ponte AI manca la tua email in ALLOWED_EMAILS.'
+      :msg;
+  }catch(e){msg='Non riesco a raggiungere il servizio AI. Controlla la connessione e riprova.'}
+  finally{aiBusy=false}
+  if(day===k)aiShow(msg,false,'err');
 });
 $('aiCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('aiTxt').textContent);toast('Riassunto copiato')}catch(e){toast('Copia non riuscita')}});
 $('aiClose').addEventListener('click',aiHide);

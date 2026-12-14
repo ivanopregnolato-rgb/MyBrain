@@ -12,3 +12,7 @@ window.FIREBASE_CONFIG = {
 
 // Chiave pubblica per le notifiche push (la parte privata è solo nei segreti di GitHub).
 window.VAPID_PUBLIC_KEY = "BMGmM7O0FR7VKpVSiufVS78sm2keFHTq9qdXnZ1NVQma30OfHj79lkvbUizjMQNkaiJlS8JgZOFaJwrwVpdxNgg";
+
+// Indirizzo del ponte AI gratuito (Cloudflare Worker, vedi la cartella ai-ponte).
+// Non è un segreto: senza un accesso Google valido il ponte non risponde.
+window.AI_URL = "";
