@@ -119,7 +119,31 @@ h1::first-letter{text-transform:uppercase}
 textarea{font:inherit;color:inherit;border:1px solid var(--plane);background:var(--card);border-radius:12px;padding:10px 12px;font-size:16px;width:100%;min-height:80px;resize:vertical}
 .aedit{display:grid;gap:12px;margin-top:6px}
 .aedit input{width:100%}
-.anote{white-space:pre-wrap;color:var(--mute);font-size:15px;margin:2px 0 8px}
+.anote{color:var(--mute);font-size:15px;margin:2px 0 8px}
+/* testo formattato (a capo, elenchi, grassetto, link) */
+.md{overflow-wrap:anywhere;line-height:1.45}
+.md p{margin:0 0 6px}.md>:last-child{margin-bottom:0}
+.md ul,.md ol{margin:0 0 6px;padding-left:22px}
+.md li{margin:2px 0}.md li.sub{margin-left:18px}
+.md li.ck{list-style:none;margin-left:-18px}
+.md h4{font-size:15px;font-weight:700;margin:8px 0 4px}
+.md a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.md code{background:var(--soft);border-radius:4px;padding:0 4px;font-size:.92em}
+.desc{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:15px}
+.mded textarea{min-height:64px;overflow:hidden}
+.mdbar{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap}
+.mdbar button{min-height:32px;padding:0 10px;border-radius:8px;background:var(--soft);font-size:13px;font-weight:600;color:var(--mute)}
+.mdbar button:hover{background:var(--plane);color:var(--ink)}
+.feed{list-style:none;padding:0;margin:0 0 10px 4px;border-left:2px solid var(--plane)}
+.feed>li{position:relative;padding:2px 0 12px 14px}
+.feed>li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--mute)}
+.feed .fh{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;font-size:13px;color:var(--mute);min-height:32px}
+.feed .fh span{margin-right:auto}
+.feed .fh button,.thr .more2{min-height:32px;padding:0 8px;font-size:13px;color:var(--mute);font-weight:600}
+.feed .md{font-size:15px}
+.thr .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.thr .row button{display:inline-flex;align-items:center;gap:6px}
+.body .thr{margin-top:14px}.body .thr>.lbl{font-size:14px;font-weight:600;margin-bottom:8px}
+.entry>.en{font-size:14px;color:var(--mute);padding:0 16px 12px 82px;margin-top:-6px}
 .todo .tn{display:block;font-size:13px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .todo .ed{width:40px;min-height:40px;box-shadow:none;background:none;color:var(--mute);flex:none}
 .danger[data-armed]{background:var(--red);color:#fff}
@@ -225,6 +249,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .morebox{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .morebox label{font-size:13px;color:var(--mute);display:grid;gap:4px}
 .morebox select,.morebox input{width:100%}
+.capdesc{grid-column:1 / -1;font-size:13px;color:var(--mute);display:grid;gap:4px}.capdesc textarea{color:var(--ink)}
 .note{font-size:14px;margin:10px 2px 0;min-height:0}
 .note:empty{display:none}
 
@@ -346,6 +371,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
     <label id="lTime">Ora<input id="capTime" type="time"></label>
     <label id="lDue">Quando<select id="capDue"><option value="">Nessuna data</option><option value="oggi">Oggi</option><option value="domani">Domani</option><option value="weekend">Questo weekend</option><option value="lunedi">Lunedì prossimo</option></select></label>
     <label id="lPrio">Priorità<select id="capPrio"><option value="">Normale</option><option value="1">Alta</option><option value="3">Bassa</option></select></label>
+    <div class="capdesc" id="lDesc"><span>Descrizione</span><div class="mded"><div class="mdbar" role="toolbar" aria-label="Formattazione"><button type="button" data-md="ul" title="Elenco puntato">• Elenco</button><button type="button" data-md="ol" title="Elenco numerato">1. Numerato</button><button type="button" data-md="ck" title="Lista di controllo">☐ Lista</button><button type="button" data-md="b" title="Grassetto"><b>G</b></button></div><textarea class="mdx" id="capDesc" rows="2" placeholder="Dettagli (facoltativi): a capo, elenchi, link…" aria-label="Descrizione"></textarea></div></div>
   </div>
   <p class="note" id="capNote" aria-live="polite"></p>
 </section>
@@ -421,7 +447,7 @@ const todayKey=()=>keyOf(new Date());
 const monthOf=k=>k.slice(0,7);
 const shortDate=k=>parseKey(k).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
 const longDate=k=>parseKey(k).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-const ICONS={pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',next:'<path d="M5 12h14M13 6l6 6-6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',flag:'<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',plus:'<path d="M12 5v14M5 12h14"/>'};
+const ICONS={pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',next:'<path d="M5 12h14M13 6l6 6-6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',flag:'<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',plus:'<path d="M12 5v14M5 12h14"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>'};
 const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const reduceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -503,6 +529,64 @@ const hashId=s=>[...String(s)].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
 const actCi=a=>Number.isInteger(a.c)?a.c%PAL.length:hashId(a.id)%PAL.length;
 const actColor=a=>a?PAL[actCi(a)]:'var(--mute)';
 const actChip=a=>a?`<span class="chip act" style="--c:${actColor(a)}"><i></i><span>${esc(a.name)}</span></span>`:'';
+
+/* testo formattato: markdown semplice, sempre a partire da testo già "escapato" (niente HTML dall'utente) */
+const mdFmt=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+  .replace(/(^|[\s(])[_*]([^_*\s][^_*]*?)[_*](?=$|[\s.,;:!?)])/g,'$1<i>$2</i>');
+/* i link si riconoscono sul testo originale: solo http(s), poi tutto viene escapato */
+const mdInline=s=>String(s).split(/(\bhttps?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)])/).map((p,i)=>i%2?`<a href="${esc(p)}" target="_blank" rel="noopener noreferrer">${esc(p)}</a>`:mdFmt(p)).join('');
+function md(src){
+  const lines=String(src||'').replace(/\r\n?/g,'\n').split('\n');
+  let out='',list=null,para=[];
+  const flushP=()=>{if(para.length){out+='<p>'+para.map(mdInline).join('<br>')+'</p>';para=[]}};
+  const closeL=()=>{if(list){out+=`</${list}>`;list=null}};
+  const openL=(t,start)=>{if(list!==t){closeL();out+=t==='ol'&&start>1?`<ol start="${start}">`:`<${t}>`;list=t}};
+  for(const raw of lines){
+    const l=raw.replace(/\s+$/,''),sub=/^(\s{2,}|\t)/.test(l)?' class="sub"':'';let m;
+    if(!l.trim()){flushP();closeL();continue}
+    if((m=l.match(/^\s*[-*•]\s+\[([ xX])\]\s*(.*)$/))){flushP();openL('ul');out+=`<li class="ck${sub?' sub':''}">${m[1]===' '?'☐':'☑'} ${mdInline(m[2])}</li>`;continue}
+    if((m=l.match(/^\s*[-*•–]\s+(.*)$/))){flushP();openL('ul');out+=`<li${sub}>${mdInline(m[1])}</li>`;continue}
+    if((m=l.match(/^\s*(\d{1,3})[.)]\s+(.*)$/))){flushP();openL('ol',+m[1]);out+=`<li${sub}>${mdInline(m[2])}</li>`;continue}
+    if((m=l.match(/^#{1,4}\s+(.*)$/))){flushP();closeL();out+=`<h4>${mdInline(m[1])}</h4>`;continue}
+    closeL();para.push(l.trim());
+  }
+  flushP();closeL();return out;
+}
+/* una riga di anteprima, senza segni di formattazione */
+const mdPlain=s=>String(s||'').split('\n').map(l=>l.replace(/^\s*(?:[-*•–]\s+(?:\[[ xX]\]\s*)?|\d{1,3}[.)]\s+|#{1,4}\s+)/,'').replace(/\*\*|`/g,'').trim()).filter(Boolean).join(' · ');
+/* editor leggero: barra con elenchi e grassetto sopra un'area di testo che cresce */
+const MDBAR='<div class="mdbar" role="toolbar" aria-label="Formattazione"><button type="button" data-md="ul" title="Elenco puntato">• Elenco</button><button type="button" data-md="ol" title="Elenco numerato">1. Numerato</button><button type="button" data-md="ck" title="Lista di controllo">☐ Lista</button><button type="button" data-md="b" title="Grassetto"><b>G</b></button></div>';
+const mdEditor=(attrs,val,ph,rows)=>`<div class="mded">${MDBAR}<textarea class="mdx" ${attrs} rows="${rows||3}" placeholder="${esc(ph||'')}">${esc(val||'')}</textarea></div>`;
+const NOTEMAX=8000,FEEDMAX=4000;
+/* aggiornamenti (feedback) collegati a una cosa da fare o a un'attività, come un thread */
+const owner=(kind,id)=>kind==='act'?actById(id):board.todos.find(x=>x.id===id);
+const feedOf=o=>Array.isArray(o&&o.feed)?o.feed:[];
+const whenFeed=iso=>{const d=new Date(iso);if(isNaN(d))return '';const k=keyOf(d),hm=pad(d.getHours())+':'+pad(d.getMinutes());return (k===todayKey()?'Oggi':k===addDays(todayKey(),-1)?'Ieri':shortDate(k)+(k.slice(0,4)!==todayKey().slice(0,4)?' '+k.slice(0,4):''))+', '+hm};
+/* tutti gli aggiornamenti scritti in un giorno: per il riepilogo e per il futuro riassunto AI */
+function feedOn(k){
+  const out=[];
+  const add=(kind,o,title,actId)=>{for(const f of feedOf(o)){const d=new Date(f.at);if(!isNaN(d)&&keyOf(d)===k)out.push({kind,id:o.id,title,actId,t:pad(d.getHours())+':'+pad(d.getMinutes()),text:f.text})}};
+  for(const t of board.todos)add('todo',t,t.text,t.actId||null);
+  for(const a of board.acts)add('act',a,a.name,a.id);
+  return out.sort((x,y)=>x.t.localeCompare(y.t));
+}
+window.mybrainFeedOn=feedOn;
+const drafts={},showAllFeed=new Set();
+let editDesc=null,editFeed=null;
+function feedHtml(kind,id){
+  const o=owner(kind,id),feed=feedOf(o),key=kind+':'+id,all=showAllFeed.has(key),shown=all?feed:feed.slice(-5);
+  return `<div class="thr"><span class="lbl">Aggiornamenti${feed.length?' ('+feed.length+')':''}</span>
+    ${feed.length>shown.length?`<button class="more2" data-fall="${esc(key)}">Mostra i ${feed.length-shown.length} precedenti</button>`:''}
+    ${shown.length?`<ul class="feed">${shown.map(f=>{const fk=key+':'+f.id,ed=editFeed===fk;return `<li><div class="fh"><span>${esc(whenFeed(f.at))}${f.ed?' · modificato':''}</span><button data-fedit="${esc(fk)}">${ed?'Fatto':'Modifica'}</button>${ed?'':`<button data-fdel="${esc(fk)}">Elimina</button>`}</div>${ed?mdEditor(`data-ftext="${esc(fk)}" aria-label="Testo dell'aggiornamento"`,f.text,'',3):`<div class="md">${md(f.text)}</div>`}</li>`}).join('')}</ul>`:''}
+    ${mdEditor(`data-fnew="${esc(key)}" aria-label="Nuovo aggiornamento"`,drafts[key]||'',feed.length?'Aggiungi un aggiornamento…':'Scrivi un aggiornamento, un feedback, com\'è andata…',2)}
+    <div class="row"><button class="ghost" data-fadd="${esc(key)}">${ic('msg')}Aggiungi aggiornamento</button></div></div>`;
+}
+function descHtml(kind,id,val,ph){
+  const key=kind+':'+id;
+  if(val&&editDesc!==key)return `<div class="md desc">${md(val)}</div><div class="row" style="margin-top:4px"><button class="linkbtn" data-editdesc="${esc(key)}">${ic('pencil')}Modifica descrizione</button></div>`;
+  return mdEditor(`data-${kind==='act'?'anote':'tnote'}="${esc(id)}" aria-label="Descrizione"`,val,ph,3)+(val?`<div class="row" style="margin-top:4px"><button class="ghost" data-editdesc="${esc(key)}">Fatto</button></div>`:'');
+}
 
 let undoFn=null,toastTimer=0;
 function toast(msg,label,fn,ms){
@@ -699,16 +783,18 @@ function todoRow(t,ctx){
   if(t.due&&!t.done&&!(ctx==='oggi'&&t.due===tk&&!t.dueT)){const late=t.due<tk;chips.push(`<span class="chip${late?' late':''}">${ic('clock')}<span>${late?'scaduta ':''}${esc(t.due===tk&&t.dueT&&ctx==='oggi'?'alle '+t.dueT:dueLabel(t.due)+(t.dueT?' alle '+t.dueT:''))}</span></span>`)}
   if(ctx!=='act'){if(pendingLink.has(t.id))chips.push('<span class="chip wait">cerco l\'attività…</span>');else chips.push(actChip(actById(t.actId)))}
   if(P(t)===3&&!t.done)chips.push('<span class="chip">priorità bassa</span>');
+  const nf=feedOf(t).length;if(nf)chips.push(`<span class="chip" title="Aggiornamenti">${ic('msg')}<span>${nf}</span></span>`);
   const open=openTodo===t.id,p=P(t),an=actName(t.actId);
   const ch=chips.filter(Boolean);
   return `<li class="sw${fresh.has(t.id)?' new':''}" data-sw="${esc(t.id)}" data-kind="todo"${t.done?' data-done="1"':''}${open?' data-open="1"':''}>
   <div class="swbg" aria-hidden="true"><span class="l">${ic('next')}Domani</span><span class="r">Elimina${ic('trash')}</span></div>
-  <div class="card todo${t.done?' done':''}${p===3?' low':''}"><div class="trow"><button class="chk" data-tog="${esc(t.id)}" aria-label="${t.done?'Riapri':'Segna come fatta'}"><span>${ic('check')}</span></button><button class="tx" data-todo="${esc(t.id)}" aria-expanded="${open}"><span class="x">${p===1&&!t.done?`<span title="Priorità alta">${ic('flag')}</span>`:''}${esc(t.text)}</span>${t.note?`<span class="tn">${esc(t.note.split('\n')[0].slice(0,120))}</span>`:''}${ch.length?`<span class="chips2">${ch.join('')}</span>`:''}</button><button class="ib ed" data-todo="${esc(t.id)}" aria-label="${open?'Chiudi modifica':'Modifica'}">${ic('pencil')}</button></div>
+  <div class="card todo${t.done?' done':''}${p===3?' low':''}"><div class="trow"><button class="chk" data-tog="${esc(t.id)}" aria-label="${t.done?'Riapri':'Segna come fatta'}"><span>${ic('check')}</span></button><button class="tx" data-todo="${esc(t.id)}" aria-expanded="${open}"><span class="x">${p===1&&!t.done?`<span title="Priorità alta">${ic('flag')}</span>`:''}${esc(t.text)}</span>${t.note?`<span class="tn">${esc(mdPlain(t.note).slice(0,140))}</span>`:''}${ch.length?`<span class="chips2">${ch.join('')}</span>`:''}</button><button class="ib ed" data-todo="${esc(t.id)}" aria-label="${open?'Chiudi modifica':'Modifica'}">${ic('pencil')}</button></div>
   ${open?`<div class="tedit"><input class="full" data-ttext="${esc(t.id)}" value="${esc(t.text)}" aria-label="Testo">
+    <div class="full"><span class="lbl">Descrizione</span>${descHtml('todo',t.id,t.note,'Dettagli, passaggi, contatti, link…')}</div>
+    <div class="full">${feedHtml('todo',t.id)}</div>
     <div class="full"><span class="lbl">Quando${t.due?': <b>'+esc(dueLabel(t.due))+'</b>':''}</span><div class="chips">${QUICK.map(([l,f])=>{const k=f();return `<button data-setdue="${esc(t.id)}" data-v="${k}" aria-pressed="${t.due===k}">${l}</button>`}).join('')}<label class="chipin${t.due&&!QUICK.some(([,f])=>f()===t.due)?' sel':''}">Altra data <input type="date" data-tdue="${esc(t.id)}" value="${esc(t.due||'')}" aria-label="Altra data"></label>${t.due?`<button class="clr" data-setdue="${esc(t.id)}" data-v="">✕ Togli data</button>`:''}</div></div>
     ${t.due?`<div class="full"><span class="lbl">Ora${t.dueT?': <b>'+esc(t.dueT)+'</b>':''}</span><div class="chips">${['09:00','12:00','15:00','18:00'].map(h=>`<button data-settime="${esc(t.id)}" data-v="${h}" aria-pressed="${t.dueT===h}">${h}</button>`).join('')}<label class="chipin${t.dueT&&!['09:00','12:00','15:00','18:00'].includes(t.dueT)?' sel':''}">Altra ora <input type="time" data-ttime="${esc(t.id)}" value="${esc(t.dueT||'')}" aria-label="Altra ora"></label>${t.dueT?`<button class="clr" data-settime="${esc(t.id)}" data-v="">✕ Togli ora</button>`:''}</div></div>`:''}
     <div class="full"><span class="lbl">Priorità</span><div class="seg" role="group" aria-label="Priorità">${[[1,'Alta'],[2,'Normale'],[3,'Bassa']].map(([v,l])=>`<button data-prio="${esc(t.id)}" data-p="${v}" aria-pressed="${p===v}">${l}</button>`).join('')}</div></div>
-    <label class="full"><span class="lbl">Note</span><textarea data-tnote="${esc(t.id)}" rows="3" placeholder="Dettagli, contatti, link…">${esc(t.note||'')}</textarea></label>
     <label class="full"><span class="lbl">Attività</span><select style="width:100%" data-link="todo" data-id="${esc(t.id)}" aria-label="Attività">${actOptions(t.actId,true)}</select></label>
     <div class="row"><button class="ghost" data-todo="${esc(t.id)}">Chiudi</button><button class="danger" data-del-todo="${esc(t.id)}">${ic('trash')}Elimina</button></div></div>`:(ctx!=='act'&&!an&&!t.done&&!pendingLink.has(t.id)?assignChip('todo',t.id,'todoassign'):'')}</div></li>`;
 }
@@ -717,8 +803,8 @@ function entryRow(e){
   const chip=pendingLink.has(e.id)?'<span class="chip wait">sto cercando l\'attività…</span>':actChip(a);
   return `<li class="sw${fresh.has(e.id)?' new':''}" data-sw="${esc(e.id)}" data-kind="log"${open?' data-open="1"':''}>
   <div class="swbg" aria-hidden="true"><span class="l"></span><span class="r">Elimina${ic('trash')}</span></div>
-  <div class="card entry"><button class="erow" data-entry="${esc(e.id)}" aria-expanded="${open}"><span class="t">${esc(e.t)}</span><span class="x">${e.kind==='done'?`<span class="okb" title="Cosa da fare completata">${ic('check')}</span>`:''}${esc(e.text)}${chip?`<span class="chips2">${chip}</span>`:''}</span></button>
-  ${open?`<div class="edit"><input class="full" data-etext="${esc(e.id)}" value="${esc(e.text)}" aria-label="Testo"><select data-link="log" data-id="${esc(e.id)}" aria-label="Attività">${actOptions(e.actId,true)}</select><input type="time" data-etime="${esc(e.id)}" value="${esc(e.t)}" aria-label="Ora"><div class="row"><button class="ghost" data-entry="${esc(e.id)}">Chiudi</button><button class="danger" data-del-log="${esc(e.id)}">${ic('trash')}Elimina</button></div></div>`:(!a&&!pendingLink.has(e.id)?assignChip('log',e.id,'assign'):'')}</div></li>`;
+  <div class="card entry"><button class="erow" data-entry="${esc(e.id)}" aria-expanded="${open}"><span class="t">${esc(e.t)}</span><span class="x">${e.kind==='done'?`<span class="okb" title="Cosa da fare completata">${ic('check')}</span>`:''}${esc(e.text)}${chip?`<span class="chips2">${chip}</span>`:''}</span></button>${e.note&&!open?`<div class="md en">${md(e.note)}</div>`:''}
+  ${open?`<div class="edit"><input class="full" data-etext="${esc(e.id)}" value="${esc(e.text)}" aria-label="Testo"><div class="full">${mdEditor(`data-enote="${esc(e.id)}" aria-label="Dettagli"`,e.note,'Dettagli (facoltativi): elenchi, a capo, link…',2)}</div><select data-link="log" data-id="${esc(e.id)}" aria-label="Attività">${actOptions(e.actId,true)}</select><input type="time" data-etime="${esc(e.id)}" value="${esc(e.t)}" aria-label="Ora"><div class="row"><button class="ghost" data-entry="${esc(e.id)}">Chiudi</button><button class="danger" data-del-log="${esc(e.id)}">${ic('trash')}Elimina</button></div></div>`:(!a&&!pendingLink.has(e.id)?assignChip('log',e.id,'assign'):'')}</div></li>`;
 }
 
 let pendingRender=false;
@@ -730,6 +816,7 @@ function render(){
   const a=document.activeElement;let sel=null;
   if(a&&a!==document.body&&a.closest&&a.closest('main')&&a.dataset){const ds=Object.entries(a.dataset);if(ds.length)sel=a.tagName.toLowerCase()+ds.map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('')}
   try{draw()}catch(err){warn('Qualcosa non va nella visualizzazione: ricarica la pagina.');console.error(err)}
+  sizeAll();
   if(sel){const el=document.querySelector(sel);if(el&&el!==document.activeElement)el.focus({preventScroll:true})}
   if(window.notifSync)notifSync();
 }
@@ -761,7 +848,7 @@ function draw(){
   $('logHead').textContent=isToday?'Fatto finora':'Cosa hai fatto';
   $('logCount').textContent=items.length||'';
   $('logList').innerHTML=items.length?items.map(entryRow).join(''):`<li class="empty">${isToday?'Niente ancora. Tocca + qui sotto e scrivi o detta cosa hai fatto: lo metto io nell\'attività giusta.':'Nessuna voce in questo giorno.'}</li>`;
-  $('copyDay').hidden=!items.length;
+  $('copyDay').hidden=!items.length&&!feedOn(day).length;
 
   /* attività */
   $('actForm').hidden=!(showNewAct||!board.acts.length);
@@ -799,10 +886,11 @@ function card(a){
     ${isOpen?`<div class="body">
       ${editAct===a.id?`<div class="aedit">
         <label><span class="lbl">Nome</span><input data-aname="${esc(a.id)}" value="${esc(a.name)}" maxlength="80" aria-label="Nome dell'attività"></label>
-        <label><span class="lbl">Note</span><textarea data-anote="${esc(a.id)}" rows="3" placeholder="Obiettivo, referenti, link…">${esc(a.note||'')}</textarea></label>
+        <div><span class="lbl">Descrizione</span>${mdEditor(`data-anote="${esc(a.id)}" aria-label="Descrizione"`,a.note,'Obiettivo, referenti, link…',3)}</div>
         <div><span class="lbl">Colore</span><div class="sws" role="group" aria-label="Colore">${PAL.map((c,i)=>`<button style="--c:${c}" data-color="${esc(a.id)}" data-ci="${i}" aria-pressed="${i===ci}" aria-label="Colore ${i+1}"></button>`).join('')}</div></div>
         <div class="opts"><button class="pick" data-editact="${esc(a.id)}">Fatto</button><button class="ghost" data-finish="${esc(a.id)}">${a.done?'Riapri':'Segna completata'}</button><button class="danger" data-del-act="${esc(a.id)}">${ic('trash')}Elimina</button></div>
-      </div>`:`${a.note?`<p class="anote">${esc(a.note)}</p>`:''}<div class="opts"><button class="ghost" data-editact="${esc(a.id)}">${ic('pencil')} Modifica attività</button></div>`}
+      </div>`:`${a.note?`<div class="anote md">${md(a.note)}</div>`:''}<div class="opts"><button class="ghost" data-editact="${esc(a.id)}">${ic('pencil')} Modifica attività</button></div>`}
+      ${feedHtml('act',a.id)}
       <h3>Da fare</h3>
       <ul class="list">${open.sort(todoSort).map(t=>todoRow(t,'act')).join('')}</ul>
       <form class="addrow" data-addtodo="${esc(a.id)}" autocomplete="off"><input placeholder="Aggiungi una cosa da fare" aria-label="Nuova cosa da fare"><button class="ghost" aria-label="Aggiungi">${ic('plus')}</button></form>
@@ -883,6 +971,12 @@ document.addEventListener('keydown',e=>{
   const t=e.target;if(e.ctrlKey||e.metaKey||e.altKey||(t&&t.matches&&t.matches('input,select,textarea')))return;
   if((e.key==='n'||e.key==='N')&&$('sheet').hidden){e.preventDefault();openSheet()}
 });
+$('capText').addEventListener('paste',e=>{
+  const t=(e.clipboardData&&e.clipboardData.getData('text'))||'';if(!/\n/.test(t.trim()))return;
+  e.preventDefault();const lines=t.replace(/\r\n?/g,'\n').trim().split('\n'),first=lines.shift().trim(),rest=lines.join('\n').trim();
+  const ct=$('capText');ct.setRangeText(first,ct.selectionStart,ct.selectionEnd,'end');
+  if(rest){const d=$('capDesc');d.value=(d.value?d.value+'\n':'')+rest;$('moreBox').hidden=false;$('moreBtn').setAttribute('aria-expanded',true);autosize(d)}
+});
 $('moreBtn').addEventListener('click',()=>{const o=$('moreBox').hidden;$('moreBox').hidden=!o;$('moreBtn').setAttribute('aria-expanded',o)});
 $('capTime').value=nowHM();
 setInterval(()=>{if(document.activeElement!==$('capTime')&&!$('capTime').dataset.edited)$('capTime').value=nowHM()},30000);
@@ -891,16 +985,17 @@ $('capForm').addEventListener('submit',e=>{
   e.preventDefault();
   const text=$('capText').value.trim();if(!text){$('capText').focus();return}
   const pick=$('capAct').value,actId=pick&&pick!=='-'?pick:null,id=newId(),useOpt=!$('moreBox').hidden;
+  const desc=$('capDesc').value.trim().slice(0,NOTEMAX);
   let target;
   if(mode==='todo'){
     const p=parseTodo(text);
     const due=(useOpt&&$('capDue').value?QUICK[DUEOPT[$('capDue').value]][1]():null)||p.due,prio=(useOpt&&Number($('capPrio').value))||p.prio||2;
-    board.todos.push({id,text:p.text,done:false,actId,due:due||null,dueT:p.dueT,prio,created:Date.now()});saveBoard();target={type:'todo',id,text:p.text,raw:text};
+    board.todos.push({id,text:p.text,done:false,actId,due:due||null,dueT:p.dueT,prio,created:Date.now(),...(desc?{note:desc}:{})});saveBoard();target={type:'todo',id,text:p.text,raw:text};
     $('capDue').value='';$('capPrio').value='';
   }
-  else{const d=logDay(),t=(useOpt?$('capTime').value:'')||nowHM();modMonth(monthOf(d),a=>[...a,{id,d,t,text,kind:'log',actId}]);target={type:'log',id,text}}
+  else{const d=logDay(),t=(useOpt?$('capTime').value:'')||nowHM();modMonth(monthOf(d),a=>[...a,{id,d,t,text,kind:'log',actId,...(desc?{note:desc}:{})}]);target={type:'log',id,text}}
   markFresh(id);
-  $('capText').value='';delete $('capTime').dataset.edited;$('capTime').value=nowHM();$('capAct').value='';
+  $('capText').value='';$('capDesc').value='';$('capDesc').style.height='';delete $('capTime').dataset.edited;$('capTime').value=nowHM();$('capAct').value='';
   closeSheet();
   if(actId||pick==='-'){render();note(confirmMsg(target,actId)||'Segnato.')}
   else{render();note(target.type==='log'?'Segnato nel diario.':'Aggiunta.');autoLink(target)}
@@ -935,11 +1030,18 @@ const togBusy=new Set();
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.cancelnew){newFor=null;render();return}
+  if(b.dataset.md){mdApply(b);return}
+  if(b.dataset.fadd){addFeed(b.dataset.fadd);return}
+  if(b.dataset.fall){showAllFeed.add(b.dataset.fall);render();return}
+  if(b.dataset.editdesc){const ta=document.querySelector(`[data-${b.dataset.editdesc.startsWith('act:')?'anote':'tnote'}="${CSS.escape(b.dataset.editdesc.split(':')[1])}"]`);if(ta)ta.dispatchEvent(new Event('change',{bubbles:true}));editDesc=editDesc===b.dataset.editdesc?null:b.dataset.editdesc;render();if(editDesc)focusEnd(`[data-${editDesc.startsWith('act:')?'anote':'tnote'}="${CSS.escape(editDesc.split(':')[1])}"]`);return}
+  if(b.dataset.fedit){const fk=b.dataset.fedit;if(editFeed===fk){const ta=document.querySelector(`[data-ftext="${CSS.escape(fk)}"]`);if(ta)ta.dispatchEvent(new Event('change',{bubbles:true}));editFeed=null;render()}else{editFeed=fk;render();focusEnd(`[data-ftext="${CSS.escape(fk)}"]`)}return}
+  if(b.dataset.fdel){const [k,id,fid]=b.dataset.fdel.split(':'),o=owner(k,id),feed=feedOf(o),i=feed.findIndex(x=>x.id===fid);if(i<0)return;const [item]=feed.splice(i,1);if(!feed.length)delete o.feed;saveBoard();render();
+    offerUndo('Aggiornamento eliminato',()=>{const o2=owner(k,id);if(!o2)return;const f2=o2.feed||(o2.feed=[]);f2.splice(Math.min(i,f2.length),0,item);saveBoard();render()});return}
   if(b.dataset.setdue!==undefined){const t=board.todos.find(x=>x.id===b.dataset.setdue);if(t){t.due=b.dataset.v||null;if(!t.due)t.dueT=null;saveBoard();render()}}
   else if(b.dataset.settime!==undefined){const t=board.todos.find(x=>x.id===b.dataset.settime);if(t){t.dueT=b.dataset.v||null;if(t.dueT&&!t.due)t.due=todayKey();saveBoard();render()}}
-  else if(b.dataset.todo){openTodo=openTodo===b.dataset.todo?null:b.dataset.todo;render()}
+  else if(b.dataset.todo){openTodo=openTodo===b.dataset.todo?null:b.dataset.todo;editDesc=editFeed=null;render()}
   else if(b.dataset.prio){const t=board.todos.find(x=>x.id===b.dataset.prio);if(t){t.prio=Number(b.dataset.p);saveBoard();render()}}
-  else if(b.dataset.card){openCard=openCard===b.dataset.card?null:b.dataset.card;editAct=null;render()}
+  else if(b.dataset.card){openCard=openCard===b.dataset.card?null:b.dataset.card;editAct=editDesc=editFeed=null;render()}
   else if(b.dataset.editact){editAct=editAct===b.dataset.editact?null:b.dataset.editact;render();if(editAct){const f=document.querySelector(`[data-aname="${CSS.escape(editAct)}"]`);if(f)f.focus()}}
   else if(b.dataset.entry){openEntry=openEntry===b.dataset.entry?null:b.dataset.entry;render()}
   else if(b.dataset.color){const a=actById(b.dataset.color);if(a){a.c=Number(b.dataset.ci);saveBoard();render()}}
@@ -966,6 +1068,51 @@ document.addEventListener('click',e=>{
     f.addEventListener('submit',ev=>{ev.preventDefault();ev.stopPropagation();const n=inp.value.trim();if(n){a.name=n.slice(0,80);saveBoard()}render()});
   }
 });
+
+/* editor: barra di formattazione, elenchi che continuano con Invio, area che cresce */
+const autosize=ta=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight+2,600)+'px'};
+function focusEnd(sel){const el=document.querySelector(sel);if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
+const LISTRE=/^(\s*)(?:([-*•])\s+(\[[ xX]\]\s+)?|(\d{1,3})([.)])\s+)/;
+function mdApply(b){
+  const ta=b.closest('.mded')&&b.closest('.mded').querySelector('textarea');if(!ta)return;
+  const v=ta.value,s=ta.selectionStart,e=ta.selectionEnd,op=b.dataset.md;
+  ta.focus();
+  if(op==='b'){const sel=v.slice(s,e);ta.setRangeText('**'+(sel||'')+'**',s,e,sel?'select':'end');if(!sel)ta.setSelectionRange(s+2,s+2)}
+  else{
+    const ls=v.lastIndexOf('\n',s-1)+1,le0=v.indexOf('\n',Math.max(e-(e>s&&v[e-1]==='\n'?1:0),s)),le=le0<0?v.length:le0;
+    const lines=v.slice(ls,le).split('\n');
+    const has=l=>{const m=l.match(LISTRE);return m&&(op==='ol'?!!m[4]:op==='ck'?!!m[3]:(m[2]&&!m[3]))};
+    const full=lines.filter(l=>l.trim()),off=full.length>0&&full.every(has);
+    let n=0;
+    const out=lines.map(l=>{const body=l.replace(LISTRE,'$1');if(off||(!l.trim()&&lines.length>1))return body;const ind=(l.match(/^\s*/)||[''])[0];return ind+(op==='ol'?(++n)+'. ':op==='ck'?'- [ ] ':'- ')+body.trimStart()}).join('\n');
+    ta.setRangeText(out,ls,le,'end');
+  }
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+}
+document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('[data-md]'))e.preventDefault()});
+document.addEventListener('input',e=>{
+  const ta=e.target;if(!ta.classList||!ta.classList.contains('mdx'))return;
+  autosize(ta);if(ta.dataset.fnew!==undefined)drafts[ta.dataset.fnew]=ta.value;
+});
+document.addEventListener('keydown',e=>{
+  const ta=e.target;if(!ta.classList||!ta.classList.contains('mdx'))return;
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(ta.dataset.fnew!==undefined)addFeed(ta.dataset.fnew);else ta.blur();return}
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing||ta.selectionStart!==ta.selectionEnd)return;
+  const v=ta.value,s=ta.selectionStart,ls=v.lastIndexOf('\n',s-1)+1,line=v.slice(ls,s),m=line.match(LISTRE);if(!m)return;
+  e.preventDefault();
+  if(!line.slice(m[0].length).trim()&&!v.slice(s).split('\n')[0].trim()){ta.setRangeText('',ls,s,'end')}
+  else{const next=m[4]?m[1]+(+m[4]+1)+m[5]+' ':m[1]+m[2]+' '+(m[3]?'[ ] ':'');ta.setRangeText('\n'+next,s,s,'end')}
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+});
+function addFeed(key){
+  const [k,id]=key.split(':'),o=owner(k,id),ta=document.querySelector(`[data-fnew="${CSS.escape(key)}"]`);
+  const text=((ta&&ta.value)||drafts[key]||'').trim();
+  if(!o)return;if(!text){if(ta)ta.focus();return}
+  (o.feed=feedOf(o)).push({id:newId(),at:new Date().toISOString(),text:text.slice(0,FEEDMAX)});
+  if(k==='act'&&o.done)o.done=false;
+  delete drafts[key];saveBoard();if(ta)ta.blur();render();toast('Aggiornamento aggiunto');
+}
+const sizeAll=()=>document.querySelectorAll('textarea.mdx').forEach(autosize);
 
 /* scorrimento delle schede: destra = rimanda a domani, sinistra = elimina */
 let sw=null,swJustDragged=false;
@@ -1027,8 +1174,10 @@ document.addEventListener('change',e=>{
   if(ds.link)setLink({type:ds.link,id:ds.id},e.target.value||null);
   if(ds.etext&&e.target.value.trim())patchItem(ds.etext,{text:e.target.value.trim()},true);
   if(ds.aname){const a=actById(ds.aname),n=e.target.value.trim();if(a&&n&&n!==a.name){a.name=n.slice(0,80);saveBoard()}return}
-  if(ds.anote!==undefined){const a=actById(ds.anote),v=e.target.value.trim();if(a&&v!==(a.note||'')){if(v)a.note=v.slice(0,2000);else delete a.note;saveBoard()}return}
-  if(ds.tnote!==undefined){const t=board.todos.find(x=>x.id===ds.tnote),v=e.target.value.trim();if(t&&v!==(t.note||'')){if(v)t.note=v.slice(0,2000);else delete t.note;saveBoard()}return}
+  if(ds.anote!==undefined){const a=actById(ds.anote),v=e.target.value.trim();if(a&&v!==(a.note||'')){if(v)a.note=v.slice(0,NOTEMAX);else delete a.note;saveBoard()}return}
+  if(ds.tnote!==undefined){const t=board.todos.find(x=>x.id===ds.tnote),v=e.target.value.trim();if(t&&v!==(t.note||'')){if(v)t.note=v.slice(0,NOTEMAX);else delete t.note;saveBoard()}return}
+  if(ds.enote!==undefined){const it=findItem(ds.enote),v=e.target.value.trim();if(it&&v!==(it.note||''))patchItem(ds.enote,{note:v?v.slice(0,NOTEMAX):undefined},true);return}
+  if(ds.ftext){const [k,id,fid]=ds.ftext.split(':'),f=feedOf(owner(k,id)).find(x=>x.id===fid),v=e.target.value.trim();if(f&&v&&v!==f.text){f.text=v.slice(0,FEEDMAX);f.ed=new Date().toISOString();saveBoard()}return}
   if(ds.ttext){const t=board.todos.find(x=>x.id===ds.ttext);if(t&&e.target.value.trim()){t.text=e.target.value.trim();saveBoard()}return}
   if(ds.assign){const v=e.target.value;if(v==='__new'){newFor=ds.id;render();const f=document.querySelector(`form[data-newact][data-id="${CSS.escape(ds.id)}"] input`);if(f)f.focus()}else if(v)setLink({type:ds.assign,id:ds.id},v);return}
   if(ds.etime&&e.target.value)patchItem(ds.etime,{t:e.target.value});
@@ -1042,7 +1191,10 @@ $('today').addEventListener('click',()=>go(todayKey()));
 $('copyDay').addEventListener('click',async()=>{
   const items=dayItems(day),groups={};
   for(const e of items){const k=actName(e.actId)||'Senza attività';(groups[k]=groups[k]||[]).push(e)}
-  const txt=longDate(day)+'\n'+Object.entries(groups).map(([k,a])=>'\n'+k+'\n'+a.map(e=>`  ${e.t}  ${e.kind==='done'?'✓ ':''}${e.text}`).join('\n')).join('\n');
+  const ind=(s,n)=>String(s).split('\n').map(l=>' '.repeat(n)+l).join('\n');
+  let txt=longDate(day)+'\n'+Object.entries(groups).map(([k,a])=>'\n'+k+'\n'+a.map(e=>`  ${e.t}  ${e.kind==='done'?'✓ ':''}${e.text}`+(e.note?'\n'+ind(e.note,9):'')).join('\n')).join('\n');
+  const fd=feedOn(day);
+  if(fd.length)txt=txt.trimEnd()+'\n\nAggiornamenti\n'+fd.map(f=>`  ${f.t}  ${f.title}${f.kind==='todo'&&actName(f.actId)?' ('+actName(f.actId)+')':''}\n${ind(f.text,9)}`).join('\n');
   try{await navigator.clipboard.writeText(txt);toast('Riepilogo copiato')}catch(err){toast('Copia non riuscita')}
 });
 function shiftCal(dm){const [y,m]=calM.split('-').map(Number),d=new Date(y,m-1+dm,1);calM=keyOf(d).slice(0,7);ensureMonth(calM);render()}
