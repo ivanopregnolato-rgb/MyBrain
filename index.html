@@ -525,15 +525,22 @@ function createAct(name){
   const a={id:newId(),name:name.trim().slice(0,80),done:false,c};board.acts.push(a);saveBoard();return a;
 }
 const words=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>3);
+// parole troppo comuni per dire qualcosa sul contesto
+const STOP=new Set('alla alle allo agli dalla dalle dagli della delle dello degli nella nelle negli sulla sulle sugli questo questa questi queste quello quella quelli quelle sono come anche dopo prima entro oggi domani ieri fare fatto molto tutto tutti ogni ancora sempre poi'.split(' '));
+// radice semplice: «offerta» e «offerte», «chiamare» e «chiamato» finiscono vicine
+const stem=w=>w.length>4?w.replace(/[aeiou]+$/,''):w;
+const wordKeys=s=>new Set(words(s).filter(w=>!STOP.has(w)).map(stem));
 function localGuess(text){
-  const w=new Set(words(text));
-  const scored=liveActs().map(a=>{
-    const ctx=[a.name,...allItems().filter(i=>i.actId===a.id).slice(-15).map(i=>i.text),...board.todos.filter(t=>t.actId===a.id).map(t=>t.text)].join(' ');
-    const aw=new Set(words(ctx)),nw=words(a.name);
-    let s=0;for(const x of w){if(aw.has(x))s+=1;if(nw.includes(x))s+=2}
+  const w=wordKeys(text);
+  const acts=liveActs().map(a=>({id:a.id,name:wordKeys(a.name),
+    ctx:wordKeys([...allItems().filter(i=>i.actId===a.id).slice(-40).map(i=>i.text),...board.todos.filter(t=>t.actId===a.id).slice(-40).map(t=>t.text)].join(' '))}));
+  // una parola che compare in tante attività conta poco, una che compare in una sola conta molto
+  const df=x=>acts.filter(a=>a.name.has(x)||a.ctx.has(x)).length||1;
+  const scored=acts.map(a=>{
+    let s=0;for(const x of w){if(a.name.has(x))s+=3/df(x);else if(a.ctx.has(x))s+=1.5/df(x)}
     return {id:a.id,s};
   }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
-  return {matchId:scored[0]&&scored[0].s>=3&&(!scored[1]||scored[0].s>=scored[1].s*2)?scored[0].id:null,candidates:scored.slice(0,3).map(x=>x.id),newName:''};
+  return {matchId:scored[0]&&scored[0].s>=1.5&&(!scored[1]||scored[0].s>=scored[1].s*1.5)?scored[0].id:null,candidates:scored.slice(0,3).map(x=>x.id),newName:''};
 }
 async function aiGuess(text,kind,wantDue){
   const acts=liveActs().slice(-60).map(a=>({id:a.id,nome:a.name,
