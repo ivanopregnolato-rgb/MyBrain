@@ -172,9 +172,13 @@ textarea{font:inherit;color:inherit;border:1px solid var(--plane);background:var
 .body h3{font-size:14px;font-weight:600;color:var(--mute);margin:14px 0 8px}
 .body .card{box-shadow:none;background:var(--soft)}
 .hist{list-style:none;padding:0;margin:0}
-.hist li{display:flex;gap:12px;font-size:15px;padding:5px 0;border-top:1px solid var(--line)}
-.hist li:first-child{border-top:0}
+.hist>li{display:flex;gap:12px;font-size:15px;padding:5px 0;border-top:1px solid var(--line)}
+.hist>li:first-child{border-top:0}
 .hist .d{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:6.5em}
+.hist .hb{flex:1;min-width:0}
+.hist .ht{overflow-wrap:anywhere}
+.hist .hn{font-size:14px;color:var(--mute);margin-top:3px}
+.body>.more2{min-height:32px;padding:0 8px;font-size:13px;color:var(--mute);font-weight:600;background:none;border:0}
 .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sws{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .sws button{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;background:var(--c)}
@@ -572,7 +576,7 @@ function feedOn(k){
   return out.sort((x,y)=>x.t.localeCompare(y.t));
 }
 window.mybrainFeedOn=feedOn;
-const drafts={},showAllFeed=new Set();
+const drafts={},showAllFeed=new Set(),showAllHist=new Set();
 let editDesc=null,editFeed=null;
 function feedHtml(kind,id){
   const o=owner(kind,id),feed=feedOf(o),key=kind+':'+id,all=showAllFeed.has(key),shown=all?feed:feed.slice(-5);
@@ -878,7 +882,7 @@ function draw(){
 }
 function card(a){
   const todos=board.todos.filter(t=>t.actId===a.id),open=todos.filter(t=>!t.done);
-  const hist=allItems().filter(i=>i.actId===a.id&&i.kind!=='act').sort((x,y)=>(y.d+y.t).localeCompare(x.d+x.t));
+  const hist=allItems().filter(i=>i.actId===a.id).sort((x,y)=>(y.d+y.t).localeCompare(x.d+x.t));
   const isOpen=openCard===a.id,ci=actCi(a);
   const meta=[open.length?plural(open.length,'1 da fare','# da fare'):'',hist[0]?'ultima voce '+shortDate(hist[0].d):''].filter(Boolean).join(', ')||'appena creata';
   return `<li class="card act${isOpen?' open':''}" style="--c:${PAL[ci]}">
@@ -894,8 +898,9 @@ function card(a){
       <h3>Da fare</h3>
       <ul class="list">${open.sort(todoSort).map(t=>todoRow(t,'act')).join('')}</ul>
       <form class="addrow" data-addtodo="${esc(a.id)}" autocomplete="off"><input placeholder="Aggiungi una cosa da fare" aria-label="Nuova cosa da fare"><button class="ghost" aria-label="Aggiungi">${ic('plus')}</button></form>
-      <h3>Ultime voci</h3>
-      <ul class="hist">${hist.slice(0,6).map(i=>`<li><span class="d">${esc(shortDate(i.d))}, ${esc(i.t)}</span><span>${esc(i.text)}</span></li>`).join('')||'<li class="legend" style="margin:0">Ancora nessuna.</li>'}</ul>
+      <h3>Voci${hist.length?' ('+hist.length+')':''}</h3>
+      <ul class="hist">${(showAllHist.has(a.id)?hist:hist.slice(0,10)).map(i=>`<li><span class="d">${esc(shortDate(i.d))}, ${esc(i.t)}</span><span class="hb"><span class="ht">${i.kind==='done'?`<span class="okb" title="Cosa da fare completata">${ic('check')}</span>`:''}${esc(i.text)}</span>${i.note?`<div class="md hn">${md(i.note)}</div>`:''}</span></li>`).join('')||'<li class="legend" style="margin:0">Ancora nessuna.</li>'}</ul>
+      ${hist.length>10&&!showAllHist.has(a.id)?`<button class="more2" data-hall="${esc(a.id)}">Mostra tutte le ${hist.length} voci</button>`:''}
 
     </div>`:''}
   </li>`;
@@ -1033,6 +1038,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.md){mdApply(b);return}
   if(b.dataset.fadd){addFeed(b.dataset.fadd);return}
   if(b.dataset.fall){showAllFeed.add(b.dataset.fall);render();return}
+  if(b.dataset.hall){showAllHist.add(b.dataset.hall);render();return}
   if(b.dataset.editdesc){const ta=document.querySelector(`[data-${b.dataset.editdesc.startsWith('act:')?'anote':'tnote'}="${CSS.escape(b.dataset.editdesc.split(':')[1])}"]`);if(ta)ta.dispatchEvent(new Event('change',{bubbles:true}));editDesc=editDesc===b.dataset.editdesc?null:b.dataset.editdesc;render();if(editDesc)focusEnd(`[data-${editDesc.startsWith('act:')?'anote':'tnote'}="${CSS.escape(editDesc.split(':')[1])}"]`);return}
   if(b.dataset.fedit){const fk=b.dataset.fedit;if(editFeed===fk){const ta=document.querySelector(`[data-ftext="${CSS.escape(fk)}"]`);if(ta)ta.dispatchEvent(new Event('change',{bubbles:true}));editFeed=null;render()}else{editFeed=fk;render();focusEnd(`[data-ftext="${CSS.escape(fk)}"]`)}return}
   if(b.dataset.fdel){const [k,id,fid]=b.dataset.fdel.split(':'),o=owner(k,id),feed=feedOf(o),i=feed.findIndex(x=>x.id===fid);if(i<0)return;const [item]=feed.splice(i,1);if(!feed.length)delete o.feed;saveBoard();render();
