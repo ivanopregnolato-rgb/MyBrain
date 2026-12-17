@@ -17,12 +17,23 @@ jobs:
       run:
         working-directory: .github/promemoria
     steps:
-      - uses: actions/checkout@v4
+      # Il repository usa hash SHA-256: actions/checkout crea sempre un
+      # repository SHA-1 e non riesce a scaricare il commit, quindi lo
+      # scarichiamo a mano con il formato giusto.
+      - name: Scarica il codice
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth=1 --filter=blob:none origin "$GITHUB_SHA"
+          git sparse-checkout set .github/promemoria
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v5
         with:
-          sparse-checkout: .github/promemoria
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: .github/promemoria/package-lock.json
       - run: npm ci --omit=dev --no-audit --no-fund
