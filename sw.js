@@ -1,14 +1,15 @@
 // MyBrain: funziona anche senza connessione.
-// Quando cambi i file dell'app, aumenta il numero qui sotto.
-const CACHE = 'mybrain-v12';
+// La versione sta in version.js: quando cambi i file dell'app, aumenta il numero lì.
+importScripts('version.js');
+const CACHE = 'mybrain-v' + self.MYBRAIN_VERSION;
 const CORE = [
-  './', 'index.html', 'manifest.webmanifest', 'firebase-config.js',
+  './', 'index.html', 'version.js', 'manifest.webmanifest', 'firebase-config.js',
   'firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js', 'firebase-app-check-compat.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -18,6 +19,9 @@ self.addEventListener('activate', e => {
 });
 
 const fromCache = req => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true }));
+// dalla rete saltando la cache del browser (GitHub Pages la tiene 10 minuti)
+const fresh = req => fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+  .then(r => r.redirected ? fetch(req) : r);
 const keep = (req, res) => {
   if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
   return res;
@@ -34,8 +38,14 @@ self.addEventListener('fetch', e => {
 
   if (req.mode === 'navigate') {
     // pagina: prima la rete (così arrivano gli aggiornamenti), senza rete la copia salvata
-    e.respondWith(fetch(req).then(r => keep(new Request('index.html'), r))
+    e.respondWith(fresh(req).then(r => keep(new Request('index.html'), r))
       .catch(() => fromCache('index.html').then(r => r || fromCache('./'))));
+    return;
+  }
+  if (same && url.pathname.endsWith('/version.js')) {
+    // il numero di versione: sempre quello pubblicato, la copia salvata solo senza rete
+    e.respondWith(fresh(req).then(r => keep(new Request('version.js'), r))
+      .catch(() => fromCache('version.js')));
     return;
   }
   // il resto: subito dalla copia salvata, e intanto la aggiorna

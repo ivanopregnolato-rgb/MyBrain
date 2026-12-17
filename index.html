@@ -427,11 +427,17 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
     </div>
     <label id="notifDigestL" hidden>Riepilogo del mattino<select id="notifDigest"><option value="">Nessuno</option><option>07:30</option><option>08:00</option><option>08:30</option><option>09:00</option><option>10:00</option></select></label>
   </div>
+  <div class="notif" id="appBox">
+    <h3>App</h3>
+    <p id="appVer"></p>
+    <div class="arow"><button class="ghost" type="button" id="appUpd">Aggiorna l'app</button></div>
+  </div>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <p class="note" id="acctNote" aria-live="polite"></p>
   <details class="diag"><summary>Dettagli per l'assistenza</summary><pre id="diagTxt"></pre><button class="ghost" type="button" id="diagCopy">Copia i dettagli</button></details>
 </section>
 
+<script src="version.js"></script>
 <script src="firebase-config.js"></script>
 <script src="firebase-app-compat.js"></script>
 <script src="firebase-auth-compat.js"></script>
@@ -1447,7 +1453,7 @@ function drawAcct(){
   }
   $('acctLogin').hidden=!!me||!fbOk;$('acctOut').hidden=!me;$('acctInstall').hidden=!installEvt;
 }
-function openAcct(){acctNote('');drawAcct();drawNotif();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
+function openAcct(){acctNote('');drawAcct();drawNotif();drawVer();checkVer();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
 function closeAcct(){if($('acct').hidden)return;$('acct').hidden=true;$('acctScrim').hidden=true;$('acctBtn').focus({preventScroll:true})}
 $('acctBtn').addEventListener('click',openAcct);
 $('acctX').addEventListener('click',closeAcct);
@@ -1690,14 +1696,55 @@ function startSync(){
 }
 window.drawDiag=()=>{
   const fb=window.firebase&&firebase.SDK_VERSION;
-  $('diagTxt').textContent=[`MyBrain · Firebase ${fb||'non caricato'} · progetto ${FBC.projectId||'?'}`,`Accesso: ${me?'sì':'no'} · collegato: ${col?'sì':'no'} · online: ${navigator.onLine?'sì':'no'}`,`Da salvare: ${Object.keys(dirty).join(', ')||'niente'}`,navigator.userAgent,'',...(diag.length?diag:['Nessun errore registrato.'])].join('\n');
+  $('diagTxt').textContent=[`MyBrain ${APPV} · Firebase ${fb||'non caricato'} · progetto ${FBC.projectId||'?'}`,`Accesso: ${me?'sì':'no'} · collegato: ${col?'sì':'no'} · online: ${navigator.onLine?'sì':'no'}`,`Da salvare: ${Object.keys(dirty).join(', ')||'niente'}`,navigator.userAgent,'',...(diag.length?diag:['Nessun errore registrato.'])].join('\n');
 };
 $('warn').addEventListener('click',openAcct);
 $('acct').querySelector('.diag').addEventListener('toggle',drawDiag);
 $('diagCopy').addEventListener('click',async()=>{drawDiag();try{await navigator.clipboard.writeText($('diagTxt').textContent);acctNote('Dettagli copiati: incollali nella chat.')}catch(e){acctNote('Copia non riuscita: fai uno screenshot.')}});
+/* versione dell'app e aggiornamento: il numero sta in version.js */
+const APPV=Number(window.MYBRAIN_VERSION)||0;
+let newerV=0,updating=false;
+function drawVer(){
+  const nv=newerV>APPV;
+  $('appVer').textContent=nv?`Stai usando la versione ${APPV}. È disponibile la versione ${newerV}.`:`Versione ${APPV}. Se non vedi le ultime novità, tocca il pulsante: scarico di nuovo l'app senza toccare i tuoi dati.`;
+  $('appUpd').textContent=nv?`Aggiorna alla versione ${newerV}`:'Aggiorna l\'app';
+  $('appUpd').className=nv?'pick':'ghost';
+}
+const swReg=()=>'serviceWorker' in navigator?navigator.serviceWorker.getRegistration().catch(()=>null):Promise.resolve(null);
+let lastCheck=0;
+async function checkVer(force){
+  if(!navigator.onLine||updating||(!force&&Date.now()-lastCheck<60000))return;
+  lastCheck=Date.now();
+  swReg().then(r=>r&&r.update()).catch(()=>{});
+  try{
+    const r=await fetch('version.js?c='+Date.now(),{cache:'no-store'});
+    const m=r.ok&&(await r.text()).match(/MYBRAIN_VERSION\s*=\s*(\d+)/);
+    const v=m?Number(m[1]):0;
+    if(v>APPV&&v!==newerV){newerV=v;drawVer();toast(`È disponibile la versione ${v} di MyBrain`,'Aggiorna',updateApp,10*60000)}
+  }catch(e){}
+}
+async function updateApp(){
+  if(updating)return;
+  if(!navigator.onLine){acctNote('Per aggiornare l\'app serve la connessione a internet.');return}
+  updating=true;$('appUpd').disabled=true;acctNote('Aggiorno MyBrain…');
+  lsSave(); // le modifiche non ancora sincronizzate restano su questo dispositivo
+  try{const reg=await swReg();if(reg)await Promise.race([reg.update(),new Promise(ok=>setTimeout(ok,5000))])}catch(e){}
+  try{const ks=await caches.keys();await Promise.all(ks.filter(k=>k.startsWith('mybrain-')).map(k=>caches.delete(k)))}catch(e){}
+  location.reload();
+}
+$('appUpd').addEventListener('click',updateApp);
+drawVer();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkVer()});
+addEventListener('online',()=>checkVer());
+setInterval(()=>checkVer(),30*60000);
+
 route();
 startSync();
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>{
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>checkVer(true));
+  setTimeout(()=>checkVer(true),3000);
+});
 }
 </script>
 </body>
