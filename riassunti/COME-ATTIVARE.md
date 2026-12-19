@@ -4,7 +4,7 @@ Ogni sera un'**attività programmata di Claude**, con il tuo piano Claude (nessu
 
 ## Come restano protetti i dati
 
-- Quando il riassunto è attivo, l'app manda nel tuo account una copia del testo della giornata **cifrata con la chiave del riassunto**. La chiave privata per aprirla esiste solo nell'ambiente cloud dell'attività programmata.
+- Quando il riassunto è attivo, l'app manda nel tuo account una copia del testo della giornata **cifrata con la chiave del riassunto**. La chiave privata per aprirla esiste solo nell'ambiente cloud del progetto, dove gira l'attività programmata.
 - Il riassunto torna nel tuo account **cifrato con la tua chiave**, che è a sua volta cifrata con la tua frase segreta: lo apre solo MyBrain sui tuoi dispositivi. La frase segreta non lascia mai il dispositivo.
 - Claude, durante l'attività, legge il testo in chiaro per poterlo riassumere: il testo compare nella cronologia di quella sessione, nel tuo account Claude, come in qualsiasi chat.
 - Il resto dei dati (cose da fare, attività, storico) resta cifrato come sempre. I testi inviati più vecchi di 14 giorni vengono cancellati.
