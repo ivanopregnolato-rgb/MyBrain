@@ -302,6 +302,13 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
 .diag summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .diag pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--soft);border-radius:10px;padding:10px;margin:6px 0 8px;color:var(--ink)}
 #warn{cursor:pointer}
+.aibox{margin-top:12px;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.aibox h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:6px}
+.aibox .aitxt{font-size:15px}
+.aibox .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.aibox .small{margin:8px 0 0;color:var(--mute);font-size:13px}
+#aiKey{font-family:ui-monospace,monospace;font-size:12px;min-height:72px;word-break:break-all}
+.aikw{font-size:14px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -326,6 +333,7 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
       <h2><span id="logHead">Fatto finora</span><span class="n" id="logCount"></span></h2>
       <ul class="list" id="logList"></ul>
       <div class="foot"><button class="linkbtn" id="copyDay"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>Copia il riepilogo della giornata</button></div>
+      <div class="aibox" id="aiBox" hidden aria-live="polite"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Riassunto della giornata</h3><div class="md aitxt" id="aiTxt"></div><p class="small" id="aiWhen"></p><div class="row"><button class="ghost" type="button" id="aiCopy">Copia</button></div></div>
     </div>
   </section>
 
@@ -430,6 +438,21 @@ main{flex:1 1 auto;min-height:0;overflow-x:clip;overflow-y:auto;overscroll-behav
       <button class="ghost" type="button" id="notifOff" hidden>Disattiva su questo dispositivo</button>
     </div>
     <label id="notifDigestL" hidden>Riepilogo del mattino<select id="notifDigest"><option value="">Nessuno</option><option>07:30</option><option>08:00</option><option>08:30</option><option>09:00</option><option>10:00</option></select></label>
+  </div>
+  <div class="notif" id="aiSet">
+    <h3>Riassunto automatico</h3>
+    <p id="aiSetTxt"></p>
+    <div id="aiKeyBox" hidden>
+      <p class="aikw">Qui sotto c'è la chiave del riassunto: <b>la vedi solo adesso</b>. Scegli anche il file JSON dell'account di servizio (passo 1 della guida): lo leggo solo su questo dispositivo e lo aggiungo qui sotto. Poi copia le righe e incollale nelle variabili dell'ambiente cloud del progetto (passo 3 della guida). Non mandarle in chat e non salvarle altrove.</p>
+      <input type="file" id="aiSaFile" accept=".json,application/json" hidden>
+      <textarea id="aiKey" readonly rows="4" aria-label="Variabili per l'ambiente cloud"></textarea>
+      <div class="arow"><button class="ghost" type="button" id="aiSaPick">Scegli il file JSON dell'account di servizio</button><button class="pick" type="button" id="aiKeyCopy">Copia le righe</button><button class="ghost" type="button" id="aiKeyDone">Fatto, nascondi</button></div>
+    </div>
+    <div class="arow">
+      <button class="pick" type="button" id="aiOn" hidden>Attiva il riassunto automatico</button>
+      <button class="ghost" type="button" id="aiNewKey" hidden>Crea una nuova chiave</button>
+      <button class="danger" type="button" id="aiOff" hidden>Disattiva e cancella i testi inviati</button>
+    </div>
   </div>
   <div class="notif" id="appBox">
     <h3>App</h3>
@@ -833,6 +856,7 @@ function render(){
   sizeAll();
   if(sel){const el=document.querySelector(sel);if(el&&el!==document.activeElement)el.focus({preventScroll:true})}
   if(window.notifSync)notifSync();
+  if(window.aiSync)aiSync();
 }
 let swipedOnce=false;try{swipedOnce=!!localStorage.getItem('mybrain:swiped')}catch(e){}
 function draw(){
@@ -1212,13 +1236,17 @@ function go(k){const m=monthOf(day);day=k;openEntry=null;render();if(monthOf(k)!
 $('prev').addEventListener('click',()=>{const d=parseKey(day);d.setDate(d.getDate()-1);go(keyOf(d))});
 $('next').addEventListener('click',()=>{const d=parseKey(day);d.setDate(d.getDate()+1);if(keyOf(d)<=todayKey())go(keyOf(d))});
 $('today').addEventListener('click',()=>go(todayKey()));
-$('copyDay').addEventListener('click',async()=>{
+function dayText(day){
   const items=dayItems(day),groups={};
   for(const e of items){const k=actName(e.actId)||'Senza attività';(groups[k]=groups[k]||[]).push(e)}
   const ind=(s,n)=>String(s).split('\n').map(l=>' '.repeat(n)+l).join('\n');
   let txt=longDate(day)+'\n'+Object.entries(groups).map(([k,a])=>'\n'+k+'\n'+a.map(e=>`  ${e.t}  ${e.kind==='done'?'✓ ':''}${e.text}`+(e.note?'\n'+ind(e.note,9):'')).join('\n')).join('\n');
   const fd=feedOn(day);
   if(fd.length)txt=txt.trimEnd()+'\n\nAggiornamenti\n'+fd.map(f=>`  ${f.t}  ${f.title}${f.kind==='todo'&&actName(f.actId)?' ('+actName(f.actId)+')':''}\n${ind(f.text,9)}`).join('\n');
+  return txt;
+}
+$('copyDay').addEventListener('click',async()=>{
+  const txt=dayText(day);
   try{await navigator.clipboard.writeText(txt);toast('Riepilogo copiato')}catch(err){toast('Copia non riuscita')}
 });
 function shiftCal(dm){const [y,m]=calM.split('-').map(Number),d=new Date(y,m-1+dm,1);calM=keyOf(d).slice(0,7);ensureMonth(calM);render()}
@@ -1465,7 +1493,7 @@ function drawAcct(){
   }
   $('acctLogin').hidden=!!me||!fbOk;$('acctOut').hidden=!me;$('acctInstall').hidden=!installEvt;
 }
-function openAcct(){acctNote('');drawAcct();drawNotif();drawVer();checkVer();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
+function openAcct(){acctNote('');drawAcct();drawNotif();drawAi();drawVer();checkVer();$('acct').hidden=false;$('acctScrim').hidden=false;$('acctX').focus()}
 function closeAcct(){if($('acct').hidden)return;$('acct').hidden=true;$('acctScrim').hidden=true;$('acctBtn').focus({preventScroll:true})}
 $('acctBtn').addEventListener('click',openAcct);
 $('acctX').addEventListener('click',closeAcct);
@@ -1571,7 +1599,7 @@ async function connect(u){
     if(s.exists&&s.plain&&s.data().v!==2){board=mergeBoard(fromV1(s.data()));saveBoard();lsSave();softRender()}
     else if(s.exists&&s.data().v===2){if(dirty.board||s.plain){board=mergeBoard(clone(s.data()));saveBoard()}else board=clone(s.data());lsSave();softRender()}
   },e=>{clearTimeout(timer);logErr('lettura account',e);warn(e&&e.code==='permission-denied'?'Il tuo account rifiuta l\'accesso ai dati: controlla le regole di Firestore. Tocca qui per i dettagli.':'Non riesco a leggere il tuo account: per ora salvo su questo dispositivo. Tocca qui per i dettagli.')});
-  subMonth();drawAcct();notifConnect();
+  subMonth();drawAcct();notifConnect();aiConnect();
 }
 
 /* notifiche: promemoria all'ora delle cose da fare e riepilogo del mattino.
@@ -1679,6 +1707,156 @@ async function notifConnect(){
       else localStorage.removeItem(NOTIFKEY)}
     notifSync();drawNotif()}catch(e){logErr('promemoria',e)}
 }
+/* riassunto automatico della giornata, scritto da Claude con un'attività programmata.
+   Il testo della giornata va nell'account cifrato con la chiave pubblica del job
+   (la privata ce l'ha solo il job); il riassunto torna cifrato con la chiave pubblica
+   di questa persona, la cui privata è nell'account cifrata con la frase segreta.
+   Schema: ECDH P-256 + HKDF-SHA256 + AES-GCM, uguale a riassunti/job.mjs. */
+const AI_GUIDE='https://github.com/ivanopregnolato-rgb/MyBrain/blob/main/riassunti/COME-ATTIVARE.md';
+const AIKEY='mybrain:ai-inviato',EC={name:'ECDH',namedCurve:'P-256'};
+const AIC={cfg:null,priv:null,sum:null,subDay:null,unsub:null,timer:0,busy:false,loaded:false};
+const aiCol=()=>fdb&&me?fdb.collection('users').doc(me.uid).collection('ai'):null;
+async function aiHkdf(shared,epk,rpk,info){
+  const base=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);
+  const salt=new Uint8Array(epk.length+rpk.length);salt.set(epk);salt.set(rpk,epk.length);
+  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:te.encode('mybrain-riassunto-v1|'+info)},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function aiSeal(pubB64,obj,aad){
+  const rpk=unb64(pubB64),rk=await crypto.subtle.importKey('raw',rpk,EC,false,[]);
+  const e=await crypto.subtle.generateKey(EC,true,['deriveBits']);
+  const epk=new Uint8Array(await crypto.subtle.exportKey('raw',e.publicKey));
+  const key=await aiHkdf(await crypto.subtle.deriveBits({name:'ECDH',public:rk},e.privateKey,256),epk,rpk,aad);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(aad)},key,te.encode(JSON.stringify(obj)));
+  return {v:1,epk:b64(epk),iv:b64(iv),ct:b64(ct)};
+}
+async function aiOpen(priv,pubB64,d,aad){
+  const epk=unb64(d.epk),ek=await crypto.subtle.importKey('raw',epk,EC,false,[]);
+  const key=await aiHkdf(await crypto.subtle.deriveBits({name:'ECDH',public:ek},priv,256),epk,unb64(pubB64),aad);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv),additionalData:te.encode(aad)},key,unb64(d.ct));
+  return JSON.parse(td.decode(pt));
+}
+/* cosa si manda: la giornata come in "Copia il riepilogo", più le cose da fare ancora aperte se è oggi */
+function aiText(k){
+  const open=k===todayKey()?board.todos.filter(t=>!t.done&&t.due&&t.due<=k).sort(todoSort):[];
+  if(!dayItems(k).length&&!feedOn(k).length&&!open.length)return '';
+  let t=dayText(k).trimEnd();
+  if(open.length)t+='\n\nAncora da fare (scadenza oggi o passata)\n'+open.map(x=>'  - '+x.text+(actName(x.actId)?' ('+actName(x.actId)+')':'')+(x.due<k?', scaduta il '+shortDate(x.due):'')).join('\n');
+  return t;
+}
+const aiHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+':'+s.length};
+function aiSent(){try{const v=JSON.parse(localStorage.getItem(AIKEY)||'null');if(v&&me&&v.uid===me.uid&&AIC.cfg&&v.pub===AIC.cfg.jobPub)return v}catch(e){}return {uid:me&&me.uid,pub:AIC.cfg&&AIC.cfg.jobPub,days:{}}}
+function aiSentSave(v){try{localStorage.setItem(AIKEY,JSON.stringify(v))}catch(e){}}
+async function aiUpload(){
+  if(AIC.busy||!AIC.cfg||!CRY.key||!col||!navigator.onLine)return;
+  const ref=aiCol();if(!ref)return;
+  AIC.busy=true;
+  try{
+    const sent=aiSent(),days=[todayKey()],old=addDays(todayKey(),-7);
+    if(day!==days[0]&&day>=old)days.push(day);
+    for(const k of days){
+      const txt=aiText(k),h=aiHash(txt);
+      if(!txt||sent.days[k]===h)continue;
+      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{day:k,text:txt.slice(0,20000)},`in:${me.uid}:${k}`),updated:Date.now()});
+      sent.days[k]=h;
+    }
+    for(const k in sent.days)if(k<old)delete sent.days[k];
+    aiSentSave(sent);
+  }catch(e){logErr('riassunto, invio',e)}
+  AIC.busy=false;
+}
+function aiWatch(){
+  const ref=aiCol();
+  if(!AIC.cfg||!AIC.priv||!ref){if(AIC.unsub){AIC.unsub();AIC.unsub=null}AIC.subDay=null;AIC.sum=null;drawAiBox();return}
+  if(AIC.subDay===day)return;
+  if(AIC.unsub)AIC.unsub();
+  const k=AIC.subDay=day;AIC.sum=null;drawAiBox();
+  AIC.unsub=ref.doc('out-'+k).onSnapshot(async s=>{
+    if(!s.exists){if(AIC.subDay===k){AIC.sum=null;drawAiBox()}return}
+    try{const v=await aiOpen(AIC.priv,AIC.cfg.userPub,s.data(),`out:${me.uid}:${k}`);if(AIC.subDay===k){AIC.sum={day:k,text:String(v.text||''),at:v.at};drawAiBox()}}
+    catch(e){logErr('riassunto, lettura',e)}
+  },e=>logErr('riassunto, lettura',e));
+}
+function drawAiBox(){
+  const s=AIC.sum,on=!!(s&&s.day===day&&s.text);
+  $('aiBox').hidden=!on;if(!on)return;
+  $('aiTxt').innerHTML=md(s.text);
+  const d=new Date(s.at);
+  $('aiWhen').textContent=isNaN(d)?'Scritto da Claude.':`Scritto da Claude ${keyOf(d)===todayKey()?'oggi':keyOf(d)===addDays(todayKey(),-1)?'ieri':'il '+shortDate(keyOf(d))} alle ${pad(d.getHours())}:${pad(d.getMinutes())}. Le voci aggiunte dopo entrano nel prossimo riassunto.`;
+}
+window.aiSync=()=>{aiWatch();clearTimeout(AIC.timer);if(AIC.cfg)AIC.timer=setTimeout(aiUpload,15000)};
+function drawAi(){
+  const ready=!!(me&&col&&CRY.key),on=!!AIC.cfg;
+  const guide=`<a href="${AI_GUIDE}" target="_blank" rel="noopener">guida</a>`;
+  $('aiSetTxt').innerHTML=!ready?'Accedi con Google e sblocca i dati per usarlo.'
+    :!AIC.loaded?'Controllo…'
+    :on?`Attivo. Le giornate partono cifrate e ogni sera Claude scrive il riassunto, che trovi nel Diario sotto “Fatto finora”. Se il riassunto non arriva, segui la ${guide}.`
+    :`Ogni sera Claude, con il tuo piano, scrive un breve riassunto della giornata e lo trovi nel Diario. Il testo della giornata parte cifrato con una chiave che ha solo l'attività programmata, e il riassunto torna cifrato: lo apre solo MyBrain con la tua frase segreta. Si configura una volta sola, con la ${guide}.`;
+  $('aiOn').hidden=!ready||!AIC.loaded||on;$('aiNewKey').hidden=$('aiOff').hidden=!ready||!on;
+}
+async function aiConnect(){
+  const ref=aiCol();if(!ref||!CRY.key)return;
+  try{
+    const c=await ref.doc('config').get();
+    AIC.cfg=c.exists?c.data():null;
+    if(AIC.cfg){const k=await ref.doc('key').get();
+      if(k.exists){const v=await decWith(CRY.key,k.data(),'ai-key');AIC.priv=await crypto.subtle.importKey('jwk',v.jwk,EC,false,['deriveBits'])}}
+  }catch(e){logErr('riassunto',e)}
+  AIC.loaded=true;drawAi();aiSync();
+}
+async function aiDeleteIn(ref){const q=await ref.get();for(const d of q.docs)if(d.id.startsWith('in-'))await d.ref.delete()}
+async function aiEnable(rotate){
+  const ref=aiCol();if(!ref||!CRY.key)return;
+  $('aiOn').disabled=$('aiNewKey').disabled=true;acctNote(rotate?'Creo una nuova chiave…':'Preparo le chiavi…');
+  try{
+    const gen=()=>crypto.subtle.generateKey(EC,true,['deriveBits']);
+    const job=await gen();
+    const jobPub=b64(await crypto.subtle.exportKey('raw',job.publicKey));
+    const jobPriv='mybrain-job-1:'+b64(await crypto.subtle.exportKey('pkcs8',job.privateKey));
+    let userPub=AIC.cfg&&AIC.cfg.userPub;
+    if(!userPub||!AIC.priv){
+      const u=await gen(),jwk=await crypto.subtle.exportKey('jwk',u.privateKey);
+      userPub=b64(await crypto.subtle.exportKey('raw',u.publicKey));
+      await ref.doc('key').set(await encWith(CRY.key,{jwk},'ai-key'));
+      AIC.priv=await crypto.subtle.importKey('jwk',jwk,EC,false,['deriveBits']);
+    }
+    if(rotate)await aiDeleteIn(ref); // i testi cifrati con la chiave vecchia non servono più
+    const cfg={v:1,jobPub,userPub,created:Date.now()};
+    await ref.doc('config').set(cfg);AIC.cfg=cfg;AIC.subDay=null;
+    try{localStorage.removeItem(AIKEY)}catch(e){}
+    AIC.jobLine='MYBRAIN_RIASSUNTO_KEY='+jobPriv;AIC.saLine='';aiKeyText();$('aiKeyBox').hidden=false;$('aiSaPick').hidden=false;
+    acctNote(rotate?'Nuova chiave creata: sostituisci quella vecchia nell\'ambiente cloud.':'Riassunto attivato su tutti i tuoi dispositivi. Ora copia la chiave qui sopra.');
+    drawAi();aiSync();aiUpload();
+  }catch(e){logErr('riassunto, attivazione',e);acctNote('Non sono riuscito ad attivarlo: controlla la connessione e riprova.')}
+  $('aiOn').disabled=$('aiNewKey').disabled=false;
+}
+async function aiDisable(){
+  const ref=aiCol();if(!ref)return;
+  try{const q=await ref.get();for(const d of q.docs)await d.ref.delete()}
+  catch(e){logErr('riassunto, disattivazione',e);acctNote('Non sono riuscito a disattivarlo: riprova.');return}
+  AIC.cfg=AIC.priv=null;$('aiKeyBox').hidden=true;$('aiKey').value='';
+  try{localStorage.removeItem(AIKEY)}catch(e){}
+  acctNote('Riassunto disattivato: testi e riassunti cancellati dal tuo account.');drawAi();aiWatch();
+}
+$('aiOn').addEventListener('click',()=>aiEnable(false));
+$('aiNewKey').addEventListener('click',()=>aiEnable(true));
+$('aiOff').addEventListener('click',e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tocca di nuovo per confermare';setTimeout(()=>{delete b.dataset.armed;b.textContent='Disattiva e cancella i testi inviati'},4000);return}delete b.dataset.armed;b.textContent='Disattiva e cancella i testi inviati';aiDisable()});
+$('aiKeyCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('aiKey').value);acctNote('Chiave copiata.')}catch(e){$('aiKey').select();acctNote('Copia non riuscita: selezionala e copiala a mano.')}});
+$('aiKeyDone').addEventListener('click',()=>{$('aiKeyBox').hidden=true;$('aiKey').value='';AIC.jobLine=AIC.saLine=''});
+function aiKeyText(){$('aiKey').value=[AIC.jobLine,AIC.saLine].filter(Boolean).join('\n')}
+/* il file dell'account di servizio si legge qui e diventa una riga in base64: non va da nessuna parte */
+$('aiSaPick').addEventListener('click',()=>$('aiSaFile').click());
+$('aiSaFile').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());
+    if(j.type!=='service_account'||!j.private_key||!j.client_email)throw new Error('non è una chiave di account di servizio');
+    if(FBC.projectId&&j.project_id!==FBC.projectId){acctNote(`Questo file è del progetto ${j.project_id}, non di ${FBC.projectId}: scegli quello giusto.`);return}
+    AIC.saLine='MYBRAIN_FIREBASE_SA='+b64(te.encode(JSON.stringify(j)));aiKeyText();$('aiSaPick').hidden=true;
+    acctNote('File aggiunto. Ora copia le due righe e incollale nell\'ambiente cloud.');
+  }catch(err){acctNote('Questo file non sembra la chiave JSON di un account di servizio.')}
+});
+$('aiCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(AIC.sum?AIC.sum.text:'');toast('Riassunto copiato')}catch(e){toast('Copia non riuscita')}});
+
 function startSync(){
   if(!fbOk){
     if(window.FIREBASE_CONFIG)warn('La sincronizzazione non è ancora configurata: i dati restano su questo dispositivo.');
