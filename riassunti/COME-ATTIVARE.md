@@ -27,12 +27,12 @@ Ci vogliono circa 10 minuti, una volta sola.
 
 Dopo averle incollate al passo 3 puoi cancellare il file JSON dal dispositivo.
 
-## 3. Incolla le righe nell'ambiente cloud del riassunto
+## 3. Incolla le righe nell'ambiente cloud del progetto
 
-1. Su claude.ai apri il progetto MyBrain → **Impostazioni del progetto** → **Ambiente cloud**, e apri le impostazioni (icona ingranaggio) dell'ambiente **MyBrain riassunti**.
+1. Su claude.ai apri il progetto MyBrain → **Impostazioni del progetto** → **Ambiente cloud**, e apri le impostazioni (icona ingranaggio) dell'ambiente che usa il progetto.
 2. In **Variabili d'ambiente** incolla le due righe e salva.
 
-Usa solo l'ambiente **MyBrain riassunti**, non quello predefinito: così la chiave la vedono solo le sessioni del riassunto e non le altre sessioni di lavoro.
+L'attività programmata gira con le impostazioni del progetto, quindi le chiavi vanno nel suo ambiente. Vuol dire che anche le altre sessioni di lavoro del progetto potrebbero leggerle: la chiave del riassunto apre solo le copie delle giornate inviate per il riassunto, non il resto dei dati, che resta cifrato con la frase segreta.
 
 ## Fatto
 
