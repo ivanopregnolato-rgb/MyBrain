@@ -89,7 +89,7 @@ self.addEventListener('push', e => {
         t ? t.title : day ? 'Le cose da fare di oggi' : 'Promemoria di MyBrain',
         { ...opt, tag: i.k,
           body: t ? t.body : day ? 'Apri MyBrain per vederle.' : 'Hai una cosa da fare alle ' + hm(i.at) + '.',
-          data: { url: (t && t.url) || (day ? './#diario' : './#da-fare') } });
+          data: { url: (t && t.url) || './#oggi' } });
     }));
   }));
 });

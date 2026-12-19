@@ -6,15 +6,15 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f1f1ec",
-  "theme_color": "#f1f1ec",
+  "background_color": "#f4f4ef",
+  "theme_color": "#f4f4ef",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Da fare", "url": "./#da-fare" },
-    { "name": "Calendario", "url": "./#calendario" }
+    { "name": "Oggi", "url": "./#oggi" },
+    { "name": "Diario", "url": "./#diario" }
   ]
 }
