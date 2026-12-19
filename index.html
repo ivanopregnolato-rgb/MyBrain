@@ -1752,7 +1752,7 @@ function aiActText(a){
   const todos=board.todos.filter(t=>t.actId===a.id&&!t.done).sort(todoSort);
   const feed=feedOf(a).slice(-20);
   if(!hist.length&&!todos.length&&!feed.length&&!a.note)return '';
-  let t='Attività: '+a.name;
+  let t='Attività: '+a.name+(a.done?' (COMPLETATA)':'');
   if(a.note)t+='\n\nDescrizione\n'+ind(a.note,2);
   if(feed.length)t+='\n\nAggiornamenti\n'+feed.map(f=>`  ${whenFeed(f.at)}\n${ind(f.text,4)}`).join('\n');
   if(todos.length)t+='\n\nDa fare\n'+todos.map(x=>`  - ${x.text}${x.due?' (scadenza '+shortDate(x.due)+(x.due<todayKey()?', scaduta':'')+')':''}${P(x)===1?' [priorità alta]':''}`+(x.note?'\n'+ind(x.note,4):'')+feedOf(x).slice(-5).map(f=>`\n    ${whenFeed(f.at)}: ${f.text}`).join('')).join('\n');
@@ -1775,10 +1775,12 @@ async function aiUpload(){
       await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{day:k,text:txt.slice(0,20000)},`in:${me.uid}:${k}`),updated:Date.now()});
       sent.days[k]=h;
     }
-    for(const a of liveActs()){
+    // attività aperte: si aggiornano quando cambiano. Completate: un ultimo invio per il riassunto di chiusura
+    for(const a of board.acts){
       const k='act-'+a.id,txt=aiActText(a),h=aiHash(txt);
       if(!txt||sent.days[k]===h)continue;
-      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{act:a.id,name:a.name,text:txt.slice(0,30000)},`in:${me.uid}:${k}`),updated:Date.now()});
+      if(a.done){const cur=await ref.doc('in-'+k).get();if(cur.exists&&cur.data().closed){sent.days[k]=h;continue}}
+      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{act:a.id,name:a.name,closed:!!a.done,text:txt.slice(0,30000)},`in:${me.uid}:${k}`),updated:Date.now(),closed:!!a.done});
       sent.days[k]=h;
     }
     for(const k in sent.days)if(!k.startsWith('act-')&&k<old)delete sent.days[k];
@@ -1807,14 +1809,14 @@ function aiWatchAct(){
   AIC.actUnsub=ref.doc('out-'+k).onSnapshot(async s=>{
     if(AIC.actSub!==id)return;
     if(!s.exists){AIC.act=null;return}
-    try{const v=await aiOpen(AIC.priv,AIC.cfg.userPub,s.data(),`out:${me.uid}:${k}`);if(AIC.actSub===id){AIC.act={id,text:String(v.text||''),at:v.at};softRender()}}
+    try{const v=await aiOpen(AIC.priv,AIC.cfg.userPub,s.data(),`out:${me.uid}:${k}`);if(AIC.actSub===id){AIC.act={id,text:String(v.text||''),at:v.at,closed:!!v.closed};softRender()}}
     catch(e){logErr('riassunto attività, lettura',e)}
   },e=>logErr('riassunto attività, lettura',e));
 }
 function aiActBox(id){
   const s=AIC.act;if(!s||s.id!==id||!s.text)return '';
   const d=new Date(s.at),when=isNaN(d)?'':` Aggiornato ${keyOf(d)===todayKey()?'oggi':keyOf(d)===addDays(todayKey(),-1)?'ieri':'il '+shortDate(keyOf(d))} alle ${pad(d.getHours())}:${pad(d.getMinutes())}.`;
-  return `<div class="aibox"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Riassunto dell'attività</h3><div class="md aitxt">${md(s.text)}</div><p class="small">Scritto da Claude.${esc(when)}</p></div>`;
+  return `<div class="aibox"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>${s.closed?'Riassunto di chiusura':'Riassunto dell\'attività'}</h3><div class="md aitxt">${md(s.text)}</div><p class="small">Scritto da Claude.${esc(when)}</p></div>`;
 }
 function drawAiBox(){
   const s=AIC.sum,on=!!(s&&s.day===day&&s.text);
