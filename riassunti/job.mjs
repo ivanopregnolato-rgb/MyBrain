@@ -6,6 +6,7 @@
 //
 //   node riassunti/job.mjs prova     controlla segreti, accesso e chiave
 //   node riassunti/job.mjs prepara   scrive in /tmp/mybrain-riassunti/ le giornate da riassumere
+//        (con --solo-attivita: solo le attività cambiate, per il giro di ogni ora)
 //   node riassunti/job.mjs salva     cifra i riassunti scritti e li salva nell'account
 //
 // Cosa c'è in Firestore, per ogni persona (users/{uid}/ai):
@@ -109,7 +110,7 @@ async function load() {
 const daysAgo = n => { const d = new Date(Date.now() - n * 864e5); return d.toISOString().slice(0, 10); };
 
 /* ---------- comandi ---------- */
-const cmd = process.argv[2];
+const cmd = process.argv[2], onlyActs = process.argv.includes('--solo-attivita');
 if (!['prova', 'prepara', 'salva'].includes(cmd)) die('Uso: node riassunti/job.mjs prova | prepara | salva');
 const key = await jobKey();
 await auth();
@@ -130,16 +131,16 @@ if (cmd === 'prepara') {
     for (const [id, d] of Object.entries(u.docs)) {
       if (!id.startsWith('in-')) continue;
       const day = id.slice(3), isAct = day.startsWith('act-');
-      if (!isAct && day < daysAgo(LOOKBACK_DAYS)) continue;
+      if (!isAct && (onlyActs || day < daysAgo(LOOKBACK_DAYS))) continue;
       const out = u.docs['out-' + day];
       if (out && out.src >= d.updated) continue; // già riassunta, nessuna novità
-      let txt, name;
-      try { const v = await open(key.priv, key.pub, d, `in:${u.uid}:${day}`); txt = v.text; name = v.name; }
+      let txt, name, closed;
+      try { const v = await open(key.priv, key.pub, d, `in:${u.uid}:${day}`); txt = v.text; name = v.name; closed = !!v.closed; }
       catch { console.log(`Giornata ${day}: non riesco a decifrarla, la salto.`); continue; }
       if (!txt || !txt.trim()) continue;
       const n = todo.length + 1;
-      todo.push(isAct ? { n, tipo: 'attività', attivita: String(name || ''), testo: txt } : { n, tipo: 'giornata', giorno: day, testo: txt });
-      map.push({ n, uid: u.uid, day, src: d.updated, userPub: u.docs.config.userPub });
+      todo.push(isAct ? { n, tipo: 'attività', attivita: String(name || ''), completata: closed, testo: txt } : { n, tipo: 'giornata', giorno: day, testo: txt });
+      map.push({ n, uid: u.uid, day, src: d.updated, closed: !!closed, userPub: u.docs.config.userPub });
     }
   }
   await writeFile(`${DIR}/giornate.json`, JSON.stringify(todo, null, 2), { mode: 0o600 });
@@ -159,7 +160,7 @@ if (cmd === 'salva') {
     const text = (await readFile(`${DIR}/${m.n}.md`, 'utf8')).trim().slice(0, 6000);
     if (!text) continue;
     const at = Date.now();
-    const sealed = await seal(m.userPub, { day: m.day, text, at }, `out:${m.uid}:${m.day}`);
+    const sealed = await seal(m.userPub, { day: m.day, text, at, closed: m.closed }, `out:${m.uid}:${m.day}`);
     const doc = { ...sealed, src: m.src, at };
     await fs('PATCH', `/users/${m.uid}/ai/out-${m.day}`, { fields: Object.fromEntries(Object.entries(doc).map(([k, v]) => [k, toV(v)])) });
     ok++;
