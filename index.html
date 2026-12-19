@@ -936,6 +936,7 @@ function card(a){
         <div><span class="lbl">Colore</span><div class="sws" role="group" aria-label="Colore">${PAL.map((c,i)=>`<button style="--c:${c}" data-color="${esc(a.id)}" data-ci="${i}" aria-pressed="${i===ci}" aria-label="Colore ${i+1}"></button>`).join('')}</div></div>
         <div class="opts"><button class="pick" data-editact="${esc(a.id)}">Fatto</button><button class="ghost" data-finish="${esc(a.id)}">${a.done?'Riapri':'Segna completata'}</button><button class="danger" data-del-act="${esc(a.id)}">${ic('trash')}Elimina</button></div>
       </div>`:`${a.note?`<div class="anote md">${md(a.note)}</div>`:''}<div class="opts"><button class="ghost" data-editact="${esc(a.id)}">${ic('pencil')} Modifica attività</button></div>`}
+      ${aiActBox(a.id)}
       ${feedHtml('act',a.id)}
       <h3>Da fare</h3>
       <ul class="list">${open.sort(todoSort).map(t=>todoRow(t,'act')).join('')}</ul>
@@ -1714,7 +1715,7 @@ async function notifConnect(){
    Schema: ECDH P-256 + HKDF-SHA256 + AES-GCM, uguale a riassunti/job.mjs. */
 const AI_GUIDE='https://github.com/ivanopregnolato-rgb/MyBrain/blob/main/riassunti/COME-ATTIVARE.md';
 const AIKEY='mybrain:ai-inviato',EC={name:'ECDH',namedCurve:'P-256'};
-const AIC={cfg:null,priv:null,sum:null,subDay:null,unsub:null,timer:0,busy:false,loaded:false};
+const AIC={cfg:null,priv:null,sum:null,subDay:null,unsub:null,timer:0,busy:false,loaded:false,act:null,actSub:null,actUnsub:null};
 const aiCol=()=>fdb&&me?fdb.collection('users').doc(me.uid).collection('ai'):null;
 async function aiHkdf(shared,epk,rpk,info){
   const base=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);
@@ -1744,6 +1745,20 @@ function aiText(k){
   if(open.length)t+='\n\nAncora da fare (scadenza oggi o passata)\n'+open.map(x=>'  - '+x.text+(actName(x.actId)?' ('+actName(x.actId)+')':'')+(x.due<k?', scaduta il '+shortDate(x.due):'')).join('\n');
   return t;
 }
+/* il testo di un'attività: descrizione, aggiornamenti, cose da fare e voci degli ultimi 60 giorni */
+function aiActText(a){
+  const since=addDays(todayKey(),-60),ind=(s,n)=>String(s).split('\n').map(l=>' '.repeat(n)+l).join('\n');
+  const hist=allItems().filter(i=>i.actId===a.id&&i.d>=since).sort((x,y)=>(x.d+x.t).localeCompare(y.d+y.t));
+  const todos=board.todos.filter(t=>t.actId===a.id&&!t.done).sort(todoSort);
+  const feed=feedOf(a).slice(-20);
+  if(!hist.length&&!todos.length&&!feed.length&&!a.note)return '';
+  let t='Attività: '+a.name;
+  if(a.note)t+='\n\nDescrizione\n'+ind(a.note,2);
+  if(feed.length)t+='\n\nAggiornamenti\n'+feed.map(f=>`  ${whenFeed(f.at)}\n${ind(f.text,4)}`).join('\n');
+  if(todos.length)t+='\n\nDa fare\n'+todos.map(x=>`  - ${x.text}${x.due?' (scadenza '+shortDate(x.due)+(x.due<todayKey()?', scaduta':'')+')':''}${P(x)===1?' [priorità alta]':''}`+(x.note?'\n'+ind(x.note,4):'')+feedOf(x).slice(-5).map(f=>`\n    ${whenFeed(f.at)}: ${f.text}`).join('')).join('\n');
+  if(hist.length)t+='\n\nVoci (ultimi 60 giorni)\n'+hist.map(i=>{const d=doneTodoOf(i);return `  ${shortDate(i.d)} ${i.t}  ${i.kind==='done'?'✓ ':''}${i.text}`+(i.note?'\n'+ind(i.note,4):'')+(d&&d.note?'\n'+ind(d.note,4):'')}).join('\n');
+  return t;
+}
 const aiHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+':'+s.length};
 function aiSent(){try{const v=JSON.parse(localStorage.getItem(AIKEY)||'null');if(v&&me&&v.uid===me.uid&&AIC.cfg&&v.pub===AIC.cfg.jobPub)return v}catch(e){}return {uid:me&&me.uid,pub:AIC.cfg&&AIC.cfg.jobPub,days:{}}}
 function aiSentSave(v){try{localStorage.setItem(AIKEY,JSON.stringify(v))}catch(e){}}
@@ -1760,7 +1775,13 @@ async function aiUpload(){
       await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{day:k,text:txt.slice(0,20000)},`in:${me.uid}:${k}`),updated:Date.now()});
       sent.days[k]=h;
     }
-    for(const k in sent.days)if(k<old)delete sent.days[k];
+    for(const a of liveActs()){
+      const k='act-'+a.id,txt=aiActText(a),h=aiHash(txt);
+      if(!txt||sent.days[k]===h)continue;
+      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{act:a.id,name:a.name,text:txt.slice(0,30000)},`in:${me.uid}:${k}`),updated:Date.now()});
+      sent.days[k]=h;
+    }
+    for(const k in sent.days)if(!k.startsWith('act-')&&k<old)delete sent.days[k];
     aiSentSave(sent);
   }catch(e){logErr('riassunto, invio',e)}
   AIC.busy=false;
@@ -1777,6 +1798,24 @@ function aiWatch(){
     catch(e){logErr('riassunto, lettura',e)}
   },e=>logErr('riassunto, lettura',e));
 }
+function aiWatchAct(){
+  const ref=aiCol(),id=AIC.cfg&&AIC.priv&&ref?openCard:null;
+  if(AIC.actSub===id)return;
+  if(AIC.actUnsub){AIC.actUnsub();AIC.actUnsub=null}
+  AIC.actSub=id;AIC.act=null;if(!id)return;
+  const k='act-'+id;
+  AIC.actUnsub=ref.doc('out-'+k).onSnapshot(async s=>{
+    if(AIC.actSub!==id)return;
+    if(!s.exists){AIC.act=null;return}
+    try{const v=await aiOpen(AIC.priv,AIC.cfg.userPub,s.data(),`out:${me.uid}:${k}`);if(AIC.actSub===id){AIC.act={id,text:String(v.text||''),at:v.at};softRender()}}
+    catch(e){logErr('riassunto attività, lettura',e)}
+  },e=>logErr('riassunto attività, lettura',e));
+}
+function aiActBox(id){
+  const s=AIC.act;if(!s||s.id!==id||!s.text)return '';
+  const d=new Date(s.at),when=isNaN(d)?'':` Aggiornato ${keyOf(d)===todayKey()?'oggi':keyOf(d)===addDays(todayKey(),-1)?'ieri':'il '+shortDate(keyOf(d))} alle ${pad(d.getHours())}:${pad(d.getMinutes())}.`;
+  return `<div class="aibox"><h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Riassunto dell'attività</h3><div class="md aitxt">${md(s.text)}</div><p class="small">Scritto da Claude.${esc(when)}</p></div>`;
+}
 function drawAiBox(){
   const s=AIC.sum,on=!!(s&&s.day===day&&s.text);
   $('aiBox').hidden=!on;if(!on)return;
@@ -1784,14 +1823,14 @@ function drawAiBox(){
   const d=new Date(s.at);
   $('aiWhen').textContent=isNaN(d)?'Scritto da Claude.':`Scritto da Claude ${keyOf(d)===todayKey()?'oggi':keyOf(d)===addDays(todayKey(),-1)?'ieri':'il '+shortDate(keyOf(d))} alle ${pad(d.getHours())}:${pad(d.getMinutes())}. Le voci aggiunte dopo entrano nel prossimo riassunto.`;
 }
-window.aiSync=()=>{aiWatch();clearTimeout(AIC.timer);if(AIC.cfg)AIC.timer=setTimeout(aiUpload,15000)};
+window.aiSync=()=>{aiWatch();aiWatchAct();clearTimeout(AIC.timer);if(AIC.cfg)AIC.timer=setTimeout(aiUpload,15000)};
 function drawAi(){
   const ready=!!(me&&col&&CRY.key),on=!!AIC.cfg;
   const guide=`<a href="${AI_GUIDE}" target="_blank" rel="noopener">guida</a>`;
   $('aiSetTxt').innerHTML=!ready?'Accedi con Google e sblocca i dati per usarlo.'
     :!AIC.loaded?'Controllo…'
-    :on?`Attivo. Le giornate partono cifrate e ogni sera Claude scrive il riassunto, che trovi nel Diario sotto “Fatto finora”. Se il riassunto non arriva, segui la ${guide}.`
-    :`Ogni sera Claude, con il tuo piano, scrive un breve riassunto della giornata e lo trovi nel Diario. Il testo della giornata parte cifrato con una chiave che ha solo l'attività programmata, e il riassunto torna cifrato: lo apre solo MyBrain con la tua frase segreta. Si configura una volta sola, con la ${guide}.`;
+    :on?`Attivo. Giornate e attività partono cifrate e ogni sera Claude scrive i riassunti: quello della giornata nel Diario sotto “Fatto finora”, quello di ogni attività nella sua scheda. Se il riassunto non arriva, segui la ${guide}.`
+    :`Ogni sera Claude, con il tuo piano, scrive un breve riassunto della giornata (nel Diario) e di ogni attività (nella sua scheda). Il testo parte cifrato con una chiave che ha solo l'attività programmata, e il riassunto torna cifrato: lo apre solo MyBrain con la tua frase segreta. Si configura una volta sola, con la ${guide}.`;
   $('aiOn').hidden=!ready||!AIC.loaded||on;$('aiNewKey').hidden=$('aiOff').hidden=!ready||!on;
 }
 async function aiConnect(){

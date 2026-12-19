@@ -14,6 +14,7 @@
 //               documento "key", cifrata con la sua frase segreta.
 //   in-AAAA-MM-GG   testo della giornata, cifrato per il job (jobPub)
 //   out-AAAA-MM-GG  riassunto, cifrato per la persona (userPub): solo l'app lo legge
+//   in-act-<id> / out-act-<id>  lo stesso per ogni attività (stato complessivo)
 //
 // Segreti (variabili dell'ambiente cloud dedicato, mai nel codice):
 //   MYBRAIN_FIREBASE_SA     chiave JSON dell'account di servizio (ruolo "Cloud Datastore User"), anche in base64
@@ -128,23 +129,23 @@ if (cmd === 'prepara') {
   for (const u of mine) {
     for (const [id, d] of Object.entries(u.docs)) {
       if (!id.startsWith('in-')) continue;
-      const day = id.slice(3);
-      if (day < daysAgo(LOOKBACK_DAYS)) continue;
+      const day = id.slice(3), isAct = day.startsWith('act-');
+      if (!isAct && day < daysAgo(LOOKBACK_DAYS)) continue;
       const out = u.docs['out-' + day];
       if (out && out.src >= d.updated) continue; // già riassunta, nessuna novità
-      let txt;
-      try { txt = (await open(key.priv, key.pub, d, `in:${u.uid}:${day}`)).text; }
+      let txt, name;
+      try { const v = await open(key.priv, key.pub, d, `in:${u.uid}:${day}`); txt = v.text; name = v.name; }
       catch { console.log(`Giornata ${day}: non riesco a decifrarla, la salto.`); continue; }
       if (!txt || !txt.trim()) continue;
       const n = todo.length + 1;
-      todo.push({ n, giorno: day, testo: txt });
+      todo.push(isAct ? { n, tipo: 'attività', attivita: String(name || ''), testo: txt } : { n, tipo: 'giornata', giorno: day, testo: txt });
       map.push({ n, uid: u.uid, day, src: d.updated, userPub: u.docs.config.userPub });
     }
   }
   await writeFile(`${DIR}/giornate.json`, JSON.stringify(todo, null, 2), { mode: 0o600 });
   await writeFile(`${DIR}/.mappa.json`, JSON.stringify(map), { mode: 0o600 });
   if (!todo.length) { console.log('Niente da riassumere: nessuna giornata nuova o cambiata.'); await rm(DIR, { recursive: true, force: true }); }
-  else console.log(`Da riassumere: ${todo.length} giornate, in ${DIR}/giornate.json.\nPer ognuna scrivi il riassunto in ${DIR}/<n>.md, poi esegui: node riassunti/job.mjs salva`);
+  else console.log(`Da riassumere: ${todo.filter(x => x.tipo === 'giornata').length} giornate e ${todo.filter(x => x.tipo === 'attività').length} attività, in ${DIR}/giornate.json.\nPer ognuna scrivi il riassunto in ${DIR}/<n>.md, poi esegui: node riassunti/job.mjs salva`);
   process.exit(0);
 }
 
@@ -154,7 +155,7 @@ if (cmd === 'salva') {
   const have = new Set(await readdir(DIR));
   let ok = 0;
   for (const m of map) {
-    if (!have.has(`${m.n}.md`)) { console.log(`Giornata ${m.day}: manca ${m.n}.md, la salto.`); continue; }
+    if (!have.has(`${m.n}.md`)) { console.log(`Elemento ${m.n}: manca ${m.n}.md, la salto.`); continue; }
     const text = (await readFile(`${DIR}/${m.n}.md`, 'utf8')).trim().slice(0, 6000);
     if (!text) continue;
     const at = Date.now();
@@ -165,7 +166,7 @@ if (cmd === 'salva') {
   }
   // pulizia: testi delle giornate vecchie (in-) e riassunti molto vecchi non servono più al job
   for (const u of mine) for (const id of Object.keys(u.docs))
-    if (id.startsWith('in-') && id.slice(3) < daysAgo(KEEP_DAYS)) await fs('DELETE', `/users/${u.uid}/ai/${id}`).catch(e => console.log(e.message));
+    if (id.startsWith('in-') && !id.startsWith('in-act-') && id.slice(3) < daysAgo(KEEP_DAYS)) await fs('DELETE', `/users/${u.uid}/ai/${id}`).catch(e => console.log(e.message));
   await rm(DIR, { recursive: true, force: true });
   console.log(`Salvati ${ok} riassunti, cifrati: solo l'app con la frase segreta può leggerli.`);
   process.exit(0);
