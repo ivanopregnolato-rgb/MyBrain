@@ -138,6 +138,8 @@ h2.sec .x{margin-left:auto;color:var(--mute);font-size:.8rem;min-height:32px;pad
 .act .sub span:last-child{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kb{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--hi);color:var(--hi-ink);white-space:nowrap;margin-left:auto}
 .kb svg.i{width:.85rem;height:.85rem}
+.trtxt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:.86rem;line-height:1.5}
+textarea.trin{min-height:160px;max-height:40vh;font-size:.9rem}
 .aisum{margin-top:12px;padding:12px;border-radius:14px;background:var(--soft);font-size:.9rem}
 .aisum .h{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
 .aisum .h .spark{width:24px;height:24px;border-radius:8px}
@@ -456,7 +458,7 @@ const todayKey=()=>keyOf(new Date());
 const monthOf=k=>k.slice(0,7);
 const shortDate=k=>parseKey(k).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
 const longDate=k=>parseKey(k).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-const ICONS={pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',next:'<path d="M5 12h14M13 6l6 6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',plus:'<path d="M12 5v14M5 12h14"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',
+const ICONS={doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',next:'<path d="M5 12h14M13 6l6 6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',plus:'<path d="M12 5v14M5 12h14"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',
 spark:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',
 note:'<path d="M5 3h10l4 4v14H5V3Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',todo:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',pen:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
 bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',stop:'<rect x="7" y="7" width="10" height="10" rx="2"/>',
@@ -895,6 +897,7 @@ function vDetail(a){
   ${a.note?`<div class="md adesc">${md(a.note)}</div>`:''}
   <div class="opts"><button class="lnk" data-do="actedit" data-id="${esc(a.id)}">${ic('pencil')}Modifica attività</button></div></section>
   <div class="card" style="padding:2px 16px 14px;margin-top:12px">${feedHtml('act',a.id)}</div>
+  <div class="card" style="padding:2px 16px 14px;margin-top:12px">${trHtml(a)}</div>
   <h2 class="sec">Da fare <span class="n">${open.length}</span></h2>
   ${open.length?`<ul class="list">${open.map(t=>todoRow(t,'act')).join('')}</ul>`:'<p class="small-note">Niente di aperto.</p>'}
   <form class="addrow" data-addtodo="${esc(a.id)}" autocomplete="off"><input placeholder="Aggiungi una cosa da fare" aria-label="Nuova cosa da fare"><button class="ghost" aria-label="Aggiungi">${ic('plus')}</button></form>
@@ -1102,6 +1105,169 @@ SHEETS.actedit=s=>{
   <span class="lbl">Colore</span><div class="sws" role="group" aria-label="Colore">${PAL.map((c,i)=>`<button style="--c:${c}" data-color="${id}" data-ci="${i}" aria-pressed="${i===ci}" aria-label="Colore ${i+1}"></button>`).join('')}</div>
   <div class="opts" style="margin-top:18px"><button class="ghost" data-do="close">Fatto</button><button class="danger" data-del-act="${id}" style="margin-left:auto">${ic('trash')}Elimina attività</button></div>`;
 };
+/* trascrizioni dei meeting (Teams o altro) dentro un'attività.
+   L'elenco (titolo, data, parole) sta nell'attività, in board: a.trs.
+   Il testo, che può essere lungo, sta in un documento cifrato a parte: tr-<id>.
+   Finché non è salvato nell'account resta in localStorage (mybrain:trascrizioni). */
+const TRMAX=200000,TRLS='mybrain:trascrizioni';
+const trsOf=a=>Array.isArray(a&&a.trs)?a.trs:[];
+const trText={},trLoading=new Map(),trOpen=new Set();
+let trPend={put:{},del:[]};
+try{const o=JSON.parse(localStorage.getItem(TRLS)||'null');if(o&&typeof o.put==='object'&&Array.isArray(o.del))trPend=o}catch(e){}
+for(const id in trPend.put)trText[id]=String(trPend.put[id].text||'');
+const trPendSave=()=>{try{localStorage.setItem(TRLS,JSON.stringify(trPend))}catch(e){warn('La memoria di questo browser è piena: la trascrizione resta solo in questa pagina finché non si salva nel tuo account.')}};
+const trWords=s=>(String(s).match(/\S+/g)||[]).length;
+async function trGet(id){
+  if(id in trText)return trText[id];
+  if(!col)return null;
+  if(!trLoading.has(id))trLoading.set(id,(async()=>{
+    try{const s=await col.doc('tr-'+id).get();if(s.exists)trText[id]=String(s.data().text||'');return id in trText?trText[id]:null}
+    catch(e){logErr('trascrizione, lettura',e);return null}
+    finally{trLoading.delete(id)}
+  })());
+  return trLoading.get(id);
+}
+async function trPush(id){
+  const p=trPend.put[id];if(!p||!col)return;
+  try{await col.doc('tr-'+id).set(p);if(trPend.put[id]===p){delete trPend.put[id];trPendSave()}}
+  catch(e){logErr('trascrizione, salvataggio',e)}
+}
+async function trFlush(){
+  if(!col)return;
+  for(const id of Object.keys(trPend.put))await trPush(id);
+  for(const id of trPend.del.slice()){
+    try{await col.raw.doc('tr-'+id).delete();trPend.del=trPend.del.filter(x=>x!==id);trPendSave()}catch(e){logErr('trascrizione, eliminazione',e)}
+  }
+}
+/* eliminazione definitiva, dopo il tempo per annullare: solo se nessuna attività la usa più */
+function trDropLater(ids,isUndone){
+  setTimeout(()=>{
+    if(isUndone())return;
+    const used=new Set(board.acts.flatMap(a=>trsOf(a).map(r=>r.id)));
+    const gone=ids.filter(id=>!used.has(id));if(!gone.length)return;
+    for(const id of gone){delete trText[id];delete trPend.put[id];if(!trPend.del.includes(id))trPend.del.push(id)}
+    trPendSave();trFlush();
+  },7000);
+}
+
+/* da file o testo incollato a testo pulito: "[m:ss] Nome: cosa ha detto" */
+const xmlDec=s=>s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(m,c)=>{c=c.toLowerCase();return c[0]==='#'?String.fromCodePoint(c[1]==='x'?parseInt(c.slice(2),16):Number(c.slice(1))):{amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}[c]});
+const TSRE=/^\s*((?:\d{1,2}:)?\d{1,2}:\d{1,2}(?:[.,]\d{1,3})?)\s*-->\s*\S+/;
+function trTs(s){
+  const p=s.split(/[.,]/)[0].split(':').map(Number);while(p.length<3)p.unshift(0);
+  const [h,m,x]=p;return h?`${h}:${pad(m)}:${pad(x)}`:`${m}:${pad(x)}`;
+}
+function trTidy(src){
+  let s=String(src||'').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ');
+  const lines=s.split('\n'),strict=/^\s*WEBVTT/.test(s)||/^\s*1\s*\n[^\n]*-->/.test(s);
+  if(lines.some(l=>TSRE.test(l))){
+    // sottotitoli (.vtt, .srt, vecchi .docx di Teams): un blocco per ogni frase
+    const cues=[];let cur=null;
+    for(let i=0;i<lines.length;i++){
+      const l=lines[i].trim(),m=l.match(TSRE);
+      if(m){cur={ts:trTs(m[1]),lines:[]};cues.push(cur);continue}
+      if(!l){if(strict)cur=null;continue}
+      if(!cur)continue;
+      const nx=(lines[i+1]||'');
+      if(TSRE.test(nx)&&(/^\d+$/.test(l)||/^[\w./-]+$/.test(l)&&/[\d-]/.test(l)))continue; // numero o codice del blocco successivo
+      cur.lines.push(l);
+    }
+    // nome di chi parla: <v Nome> nei .vtt di Teams, oppure una prima riga che si ripete
+    const first={};for(const c of cues)if(c.lines.length>1&&!/<v[\s.]/.test(c.lines[0]))first[c.lines[0]]=(first[c.lines[0]]||0)+1;
+    const out=[];let who=null,buf=[],ts='';
+    const flush=()=>{if(buf.length)out.push(`[${ts}] ${who?who+': ':''}${buf.join(' ')}`);buf=[]};
+    for(const c of cues){
+      let w=null,t=c.lines.slice();
+      const v=t.join(' ').match(/<v(?:\.[^\s>]*)?\s+([^>]+)>/);
+      if(v)w=v[1].trim();
+      else if(t.length>1&&first[t[0]]>1&&t[0].length<=60){w=t[0];t=t.slice(1)}
+      const text=xmlDec(t.join(' ').replace(/<[^>]*>/g,'')).replace(/\s+/g,' ').trim();
+      if(!text)continue;
+      if(w!==who||!buf.length){flush();who=w;ts=c.ts}
+      buf.push(text);
+    }
+    flush();
+    if(out.length)return out.join('\n\n');
+  }
+  return s.replace(/^WEBVTT.*\n/,'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+}
+/* .docx: è uno zip; serve solo word/document.xml */
+async function zipEntry(buf,name){
+  const u=new Uint8Array(buf),dv=new DataView(buf);
+  let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('non è un file .docx');
+  let p=dv.getUint32(e+16,true);
+  for(let k=dv.getUint16(e+10,true);k>0;k--){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const meth=dv.getUint16(p+10,true),size=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    if(new TextDecoder().decode(u.subarray(p+46,p+46+nl))===name){
+      const st=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true),data=u.subarray(st,st+size);
+      if(meth===0)return new TextDecoder().decode(data);
+      if(meth!==8||!window.DecompressionStream)throw new Error('formato non supportato da questo browser');
+      return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    p+=46+nl+xl+cl;
+  }
+  throw new Error('non è un file .docx');
+}
+function docxText(xml){
+  const body=xml.slice(Math.max(0,xml.indexOf('<w:body')));
+  return body.split(/<\/w:p>/).map(par=>{let t='';par.replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g,(m,x)=>{t+=x!=null?xmlDec(x):m.startsWith('<w:tab')?'\t':'\n';return m});return t}).join('\n');
+}
+async function trReadFile(f){
+  if(/\.docx$/i.test(f.name))return docxText(await zipEntry(await f.arrayBuffer(),'word/document.xml'));
+  if(/\.(doc|pdf)$/i.test(f.name))throw new Error('formato non supportato');
+  return await f.text();
+}
+
+function trHtml(a){
+  const list=trsOf(a).slice().sort((x,y)=>(y.d||'').localeCompare(x.d||'')||(y.at||'').localeCompare(x.at||''));
+  return `<div class="thr"><span class="lbl">Trascrizioni dei meeting${list.length?' ('+list.length+')':''}</span>
+    ${list.length?`<ul class="feed">${list.map(r=>{const op=trOpen.has(r.id),t=trText[r.id];return `<li><div class="fh"><span><b>${esc(r.title||'Meeting')}</b> · ${esc(r.d?shortDate(r.d)+(r.d.slice(0,4)!==todayKey().slice(0,4)?' '+r.d.slice(0,4):''):'')}${r.n?' · '+esc(plural(r.n,'1 parola','# parole')):''}</span><button data-tropen="${esc(r.id)}" aria-expanded="${op}">${op?'Chiudi':'Leggi'}</button>${op?'':`<button data-trdel="${esc(a.id+':'+r.id)}">Elimina</button>`}</div>${op?`<div class="trtxt" tabindex="0">${t==null?(col?'Carico…':'Il testo è nel tuo account: collegati per leggerlo.'):esc(t)}</div>`:''}</li>`}).join('')}</ul>`
+      :`<p class="small-note" style="margin:2px 0 8px">Incolla o carica la trascrizione di un meeting di Teams: resta cifrata come il resto${AIC.cfg?' e Claude ne tiene conto nel riassunto dell\'attività':''}.</p>`}
+    <div class="frow"><button class="ghost" data-do="tradd" data-id="${esc(a.id)}">${ic('doc')}Aggiungi trascrizione</button></div></div>`;
+}
+SHEETS.tradd=s=>{
+  const a=actById(s.id);if(!a)return null;
+  return `${stitle('Aggiungi trascrizione')}
+  <p class="small-note" style="margin-top:0">In Teams apri il meeting → <b>Registrazioni e trascrizioni</b> → scarica la trascrizione (.docx o .vtt), oppure copia il testo e incollalo qui sotto.</p>
+  <button class="ghost w" data-do="trfile">${ic('plus')}Scegli il file (.docx, .vtt, .txt)</button>
+  <span class="lbl">Titolo</span><input class="full" id="trTitle" maxlength="120" value="${esc(s.title||'')}" placeholder="Es. Allineamento settimanale" aria-label="Titolo del meeting">
+  <span class="lbl">Data del meeting</span><input type="date" id="trDate" value="${esc(s.d||todayKey())}" max="${esc(addDays(todayKey(),1))}" aria-label="Data del meeting">
+  <span class="lbl">Testo</span><textarea class="trin" id="trText" aria-label="Testo della trascrizione" placeholder="Incolla qui la trascrizione…">${esc(s.text||'')}</textarea>
+  <p class="small-note" id="trInfo">${s.info?esc(s.info):''}</p>
+  <button class="primary" data-do="trsave" data-id="${esc(a.id)}">Salva nell'attività «${esc(a.name)}»</button>`;
+};
+function trKeep(){if(!sheet||sheet.kind!=='tradd')return;const t=$('trTitle'),d=$('trDate'),x=$('trText');if(t)sheet.title=t.value;if(d)sheet.d=d.value;if(x)sheet.text=x.value}
+function trPickFile(){
+  trKeep();
+  const inp=document.createElement('input');inp.type='file';inp.accept='.docx,.vtt,.srt,.txt,.md,text/plain,text/vtt,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  inp.addEventListener('change',async()=>{
+    const f=inp.files[0];if(!f||!sheet||sheet.kind!=='tradd')return;
+    let raw;try{raw=await trReadFile(f)}catch(e){toast('Non riesco a leggere questo file: usa .docx, .vtt o .txt, oppure incolla il testo.');return}
+    const txt=trTidy(raw);if(!txt){toast('Il file è vuoto');return}
+    trKeep();
+    sheet.text=txt;sheet.info=`Letto «${f.name}»: ${plural(trWords(txt),'1 parola','# parole')}.${txt.length>TRMAX?' È molto lunga: verranno salvati i primi '+TRMAX.toLocaleString('it-IT')+' caratteri.':''}`;
+    if(!sheet.title)sheet.title=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s*-?\s*(transcript|trascrizione)\s*$/i,'').trim().slice(0,120);
+    const dm=f.name.match(/(20\d\d)[-_.]?(\d\d)[-_.]?(\d\d)/);if(dm&&(!sheet.d||sheet.d===todayKey()))sheet.d=`${dm[1]}-${dm[2]}-${dm[3]}`;
+    drawSheet();
+  });
+  inp.click();
+}
+function trSave(actId){
+  trKeep();
+  const a=actById(actId);if(!a||!sheet)return;
+  let text=trTidy(sheet.text);
+  if(!text){toast('Incolla il testo o scegli un file');const x=$('trText');if(x)x.focus();return}
+  const cut=text.length>TRMAX;if(cut)text=text.slice(0,TRMAX);
+  const d=/^\d{4}-\d{2}-\d{2}$/.test(sheet.d||'')?sheet.d:todayKey();
+  const title=(sheet.title||'').trim().slice(0,120)||'Meeting del '+shortDate(d);
+  const id=newId(),r={id,title,d,at:new Date().toISOString(),n:trWords(text)};
+  trText[id]=text;trPend.put[id]={act:a.id,title,d,text};trPendSave();
+  (a.trs=trsOf(a)).push(r);saveBoard();trPush(id);
+  closeSheet();toast(cut?'Trascrizione aggiunta (tagliata: era troppo lunga)':'Trascrizione aggiunta');
+}
+
 /* archiviazione */
 SHEETS.arch=s=>{
   const a=actById(s.id);if(!a)return null;const left=board.todos.filter(t=>t.actId===a.id&&!t.done).length;
@@ -1317,6 +1483,11 @@ document.addEventListener('click',e=>{
   if(ds.fopen){const [k,oid]=ds.fopen.split(':');if(k==='todo')openTodoSheet(oid);else location.hash='attivita/'+encodeURIComponent(oid);return}
   if(ds.card){closeSheet();location.hash='attivita/'+encodeURIComponent(ds.card);return}
   if(ds.tog){const tid=ds.tog;if(ds.close||(sheet&&sheet.kind==='todo')){closeSheet();setTimeout(()=>completeTodo(tid),sheet?0:250)}else completeTodo(tid);return}
+  if(ds.tropen){const tid=ds.tropen;if(trOpen.has(tid))trOpen.delete(tid);else{trOpen.add(tid);if(!(tid in trText))trGet(tid).then(()=>softRender())}render();return}
+  if(ds.trdel){const [aid,tid]=ds.trdel.split(':'),a=actById(aid),list=trsOf(a),i=list.findIndex(x=>x.id===tid);if(i<0)return;
+    const [item]=list.splice(i,1);if(!list.length)delete a.trs;trOpen.delete(tid);saveBoard();render();let undone=false;
+    offerUndo('Trascrizione eliminata',()=>{undone=true;const a2=actById(aid);if(!a2)return;const l2=a2.trs||(a2.trs=[]);l2.splice(Math.min(i,l2.length),0,item);saveBoard();render()});
+    trDropLater([tid],()=>undone);return}
   if(ds.delTodo){closeSheet();delTodo(ds.delTodo);return}
   if(ds.delLog){closeSheet();delLog(ds.delLog);return}
   if(ds.delAct){
@@ -1324,8 +1495,9 @@ document.addEventListener('click',e=>{
     // conferma: il primo tocco arma il pulsante, il secondo elimina
     if(!ds.armed){b.dataset.armed='1';b.innerHTML=ic('trash')+'Tocca di nuovo per eliminare';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.innerHTML=ic('trash')+'Elimina attività'}},4000);return}
     closeSheet();
-    const [item]=board.acts.splice(i,1),freed=board.todos.filter(t=>t.actId===aid);freed.forEach(t=>t.actId=null);saveBoard();location.hash='attivita';render();
-    offerUndo('Attività eliminata',()=>{board.acts.splice(i,0,item);freed.forEach(t=>t.actId=aid);saveBoard();render()});return;
+    const [item]=board.acts.splice(i,1),freed=board.todos.filter(t=>t.actId===aid);freed.forEach(t=>t.actId=null);saveBoard();location.hash='attivita';render();let undone=false;
+    offerUndo('Attività eliminata',()=>{undone=true;board.acts.splice(i,0,item);freed.forEach(t=>t.actId=aid);saveBoard();render()});
+    if(trsOf(item).length)trDropLater(trsOf(item).map(r=>r.id),()=>undone);return;
   }
   switch(ds.do){
     case 'close':closeSheet();break;
@@ -1342,6 +1514,9 @@ document.addEventListener('click',e=>{
     case 'hall':showAllHist2.add(id);render();break;
     case 'seg':actSeg=v;render();break;
     case 'actedit':openSheet('actedit',{id,label:'Modifica attività'});break;
+    case 'tradd':openSheet('tradd',{id,label:'Aggiungi trascrizione'});break;
+    case 'trfile':trPickFile();break;
+    case 'trsave':trSave(id);break;
     case 'arch':openSheet('arch',{id,label:'Archivia attività'});break;
     case 'arch-ok':archive(id);break;
     case 'unarch':{const a=actById(id);if(!a)break;a.done=false;saveBoard();actSeg='corso';render();offerUndo('Attività riaperta',()=>{a.done=true;saveBoard();render()});break}
@@ -1767,7 +1942,9 @@ async function loadAllMonths(){
 $('acctExport').addEventListener('click',async()=>{
   acctNote('Preparo il file…');
   try{await loadAllMonths()}catch(e){}
-  const data={app:'MyBrain',v:2,esportato:new Date().toISOString(),board,months};
+  const trascrizioni={};
+  for(const a of board.acts)for(const r of trsOf(a)){const t=await trGet(r.id);if(t!=null)trascrizioni[r.id]={act:a.id,title:r.title,d:r.d,text:t}}
+  const data={app:'MyBrain',v:2,esportato:new Date().toISOString(),board,months,trascrizioni};
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='mybrain-dati-'+todayKey()+'.json';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -1792,6 +1969,9 @@ async function importData(o){
   board={...board,v:2,acts:unionById(nb.acts||[],board.acts),todos:unionById(nb.todos||[],board.todos)};
   saveBoard();
   for(const m in ms){months[m]=unionById(ms[m],months[m]||[]);persist('month-'+m,{items:months[m]})}
+  const tri=o.trascrizioni&&typeof o.trascrizioni==='object'?o.trascrizioni:{};
+  for(const id in tri){const v=tri[id];if(!v||typeof v.text!=='string'||!/^[\w-]+$/.test(id))continue;if(!(id in trText)){trText[id]=v.text.slice(0,TRMAX);trPend.put[id]={act:String(v.act||''),title:String(v.title||''),d:String(v.d||''),text:trText[id]}}}
+  trPendSave();trFlush();
   const added=allItems().length+board.acts.length+board.todos.length-before;
   render();
   acctNote(added>0?`Fatto: ${added} elementi aggiunti. Quelli che avevi già non sono stati toccati.`:'Nessun elemento nuovo: avevi già tutto.');
@@ -1814,6 +1994,7 @@ async function connect(u){
   if(!unlocked||!me||me.uid!==u.uid){clearTimeout(timer);warn('Non riesco ad aprire i dati cifrati: per ora salvo su questo dispositivo. Tocca qui per i dettagli.');drawAcct();return}
   col=secureCol(raw);
   try{await migrate()}catch(e){logErr('primo collegamento',e)}
+  trFlush().catch(e=>logErr('trascrizioni',e));
   encryptLegacy(raw).catch(e=>logErr('cifratura',e));
   // includeMetadataChanges: senza, se il server conferma dati identici a quelli appena salvati
   // non arriva nessun evento "dal server" e l'avviso compariva anche con la sincronizzazione funzionante.
@@ -1975,12 +2156,19 @@ function aiActText(a){
   const hist=allItems().filter(i=>i.actId===a.id&&i.d>=since).sort((x,y)=>(x.d+x.t).localeCompare(y.d+y.t));
   const todos=board.todos.filter(t=>t.actId===a.id&&!t.done).sort(todoSort);
   const feed=feedOf(a).slice(-20);
-  if(!hist.length&&!todos.length&&!feed.length&&!a.note)return '';
+  // trascrizioni dei meeting: le più recenti per prime, fino a circa 120.000 caratteri in tutto
+  const trs=[];let room=120000;
+  for(const r of trsOf(a).slice().sort((x,y)=>(y.d||'').localeCompare(x.d||'')||(y.at||'').localeCompare(x.at||''))){
+    const tx=trText[r.id];if(tx==null||room<2000)continue;
+    const part=tx.length>room?tx.slice(0,room)+'\n[… trascrizione tagliata …]':tx;room-=part.length;trs.push({r,part});
+  }
+  if(!hist.length&&!todos.length&&!feed.length&&!a.note&&!trs.length)return '';
   let t='Attività: '+a.name+(a.done?' (COMPLETATA)':'');
   if(a.note)t+='\n\nDescrizione\n'+ind(a.note,2);
   if(feed.length)t+='\n\nAggiornamenti\n'+feed.map(f=>`  ${whenFeed(f.at)}\n${ind(f.text,4)}`).join('\n');
   if(todos.length)t+='\n\nDa fare\n'+todos.map(x=>`  - ${x.text}${x.due?' (scadenza '+shortDate(x.due)+(x.due<todayKey()?', scaduta':'')+')':''}${P(x)===1?' [priorità alta]':''}`+(x.note?'\n'+ind(x.note,4):'')+feedOf(x).slice(-5).map(f=>`\n    ${whenFeed(f.at)}: ${f.text}`).join('')).join('\n');
   if(hist.length)t+='\n\nVoci (ultimi 60 giorni)\n'+hist.map(i=>{const d=doneTodoOf(i);return `  ${shortDate(i.d)} ${i.t}  ${i.kind==='done'?'✓ ':''}${i.text}`+(i.note?'\n'+ind(i.note,4):'')+(d&&d.note?'\n'+ind(d.note,4):'')}).join('\n');
+  if(trs.length)t+='\n\nTrascrizioni dei meeting (testo integrale, dalla più recente)'+trs.map(({r,part})=>`\n\n--- Meeting «${r.title}», ${shortDate(r.d)} ${String(r.d).slice(0,4)} ---\n${part}\n--- fine trascrizione ---`).join('');
   return t;
 }
 const aiHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+':'+s.length};
@@ -1992,6 +2180,7 @@ async function aiUpload(){
   AIC.busy=true;
   try{
     const sent=aiSent(),days=[todayKey()],old=addDays(todayKey(),-7);
+    for(const a of board.acts)for(const r of trsOf(a))await trGet(r.id); // il testo delle trascrizioni entra nel riassunto
     if(day!==days[0]&&day>=old)days.push(day);
     for(const k of days){
       const txt=aiText(k),h=aiHash(txt);
@@ -2004,7 +2193,7 @@ async function aiUpload(){
       const k='act-'+a.id,txt=aiActText(a),h=aiHash(txt);
       if(!txt||sent.days[k]===h)continue;
       if(a.done){const cur=await ref.doc('in-'+k).get();if(cur.exists&&cur.data().closed){sent.days[k]=h;continue}}
-      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{act:a.id,name:a.name,closed:!!a.done,text:txt.slice(0,30000)},`in:${me.uid}:${k}`),updated:Date.now(),closed:!!a.done});
+      await ref.doc('in-'+k).set({...await aiSeal(AIC.cfg.jobPub,{act:a.id,name:a.name,closed:!!a.done,text:txt.slice(0,160000)},`in:${me.uid}:${k}`),updated:Date.now(),closed:!!a.done});
       sent.days[k]=h;
     }
     for(const k in sent.days)if(!k.startsWith('act-')&&k<old)delete sent.days[k];

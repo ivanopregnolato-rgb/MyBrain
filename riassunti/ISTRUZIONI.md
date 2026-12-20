@@ -29,6 +29,7 @@ Queste istruzioni le segue Claude a ogni giro dell'attività programmata. Non mo
   2. `**Fatto di recente**`: un elenco con i 2-4 passi più importanti, con la data quando aiuta.
   3. `**Prossimi passi**`: un elenco con le cose da fare aperte, mettendo prima quelle scadute o con priorità alta, e chi va coinvolto se il testo lo dice.
   4. `**Da tenere d'occhio**`: rischi, blocchi o attese, solo se ce ne sono.
+- Il testo può finire con `Trascrizioni dei meeting`: sono le trascrizioni (spesso di Teams) che la persona ha allegato all'attività, ognuna tra `--- Meeting «titolo», data ---` e `--- fine trascrizione ---`. Usale per decisioni prese, impegni con chi li ha presi, scadenze, dubbi aperti e rischi, e mettili nelle sezioni qui sopra (ad esempio un impegno preso in riunione va in **Prossimi passi**, con il nome di chi se ne occupa). Non riassumere il meeting battuta per battuta e non citare lunghi passaggi; se un punto della trascrizione è superato da un aggiornamento più recente, vale l'aggiornamento.
 - Se tutte le cose da fare sono chiuse e dal testo l'obiettivo sembra raggiunto, aggiungi in fondo `**Si può chiudere?**` con una frase sul perché: la persona la segnerà come completata nell'app.
 - Al massimo circa 150 parole, in italiano e in seconda persona come la giornata.
 
